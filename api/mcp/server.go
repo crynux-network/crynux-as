@@ -134,7 +134,7 @@ func newProjectMCPServer() *mcpserver.MCPServer {
 
 	s.AddTool(mcp.NewTool(
 		"set_cost_level",
-		mcp.WithDescription(costLevelGuideHint+"Partially update project Cost Level. Provide at least one of cost_level_mode, priority_gwei, auto_queue_position, auto_max_credits_per_task. priority_gwei is Gwei and must be a positive multiple of 1000."),
+		mcp.WithDescription(costLevelGuideHint+"Partially update project Cost Level. Provide at least one of cost_level_mode, priority_gwei, auto_queue_position, auto_max_credits_per_task. priority_gwei is Gwei and must be a positive multiple of 1000. Do not call this tool unless the user explicitly authorizes changing Cost Level; without that authorization, only propose suggested settings."),
 		mcp.WithString("cost_level_mode", mcp.Description("static or auto.")),
 		mcp.WithString("priority_gwei", mcp.Description("Static Cost Level as decimal integer Gwei string (multiple of 1000).")),
 		mcp.WithNumber("auto_queue_position", mcp.Description("Auto queue position from 0 to 100.")),

@@ -13,9 +13,9 @@ Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main
 | `prompt` | Text prompt (required). |
 | `task_config` | Required object. Every nested field is listed below. |
 | `dtype` | Concrete dtype: `float16`, `bfloat16`, or `float32`. Prefer the catalog row. |
-| `negative_prompt` | Optional. |
+| `negative_prompt` | Optional. Omit or leave empty on models that do not support it (see **Unsupported fields by model**). |
 | `images` | Optional data-URL inputs for edit / img2img. |
-| `strength` | Optional for image-conditioned runs (`0`–`1`). |
+| `strength` | Optional classic img2img strength (`0`–`1`). Omit entirely on pipelines that do not accept it (see **Unsupported fields by model**). For Qwen Image and FLUX.2 image edit, pass `images` only — do **not** set `strength`. |
 | `lora` | Optional. Nested fields below. Prefer the catalog row value (`null` or object) as a set with `dtype` / `components` / `quantization_config`. |
 | `components` | Optional. Nested fields below. Prefer the catalog row. Changes the required model file set. |
 | `quantization_config` | Optional object or `null`. Nested fields below. Prefer the catalog row. Crynux AS accepts only `quant_method` `bitsandbytes` here; GGUF uses `components`, not this object. |
@@ -111,6 +111,20 @@ Object fields (all required when the object is present):
 | `llm_int8_has_fp16_weight` | Optional; must be `false` if present. |
 
 `quantization_config` does **not** change the required download file set by itself (weights still come from `base_model` / `components`). It does change run-config identity. Prefer copying the full `list_models` row rather than inventing a new quant mix.
+
+## Unsupported fields by model
+
+Some Image base models reject certain TaskArgs fields at run time. Sending a non-empty forbidden field can make the node fail immediately while the network wait looks like a timeout. Prefer omitting the field (do not send an empty string for `negative_prompt` if the model forbids it; do not send `strength` at all when forbidden).
+
+| Field | Do **not** set a meaningful value when `base_model.name` is (case-insensitive) |
+|-------|----------------------------------------------------------------------------------|
+| `negative_prompt` | `qwen/qwen-image-2.1-turbo`, `tongyi-mai/z-image-turbo`, `black-forest-labs/flux.2-klein-4b`, `black-forest-labs/flux.2-klein-9b`, `black-forest-labs/flux.2-dev` |
+| `strength` | `qwen/qwen-image-2.1-turbo`, `qwen/qwen-image-2.1`, `black-forest-labs/flux.2-klein-4b`, `black-forest-labs/flux.2-klein-9b`, `black-forest-labs/flux.2-dev` |
+
+Notes:
+
+- `qwen/qwen-image-2.1` (non-Turbo) may use a non-empty `negative_prompt`; it must **not** use `strength`. Image-conditioned runs use `images` without `strength`.
+- The VRAM-tier examples below intentionally omit `negative_prompt` and `strength` so they stay valid for Turbo / FLUX / Qwen Image picks.
 
 ## Examples by VRAM tier
 

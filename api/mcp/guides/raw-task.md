@@ -24,9 +24,10 @@ Image and video results come back as download links in the conversation. To save
 
 - **`model_not_ready`:** The required model files are not on disk yet, but the task **was created** and **keeps running** on Crynux AS. Keep the returned `client_task_id` and poll with `get_task` / batch status until `success` or `failed`. Do not treat this as a simple invalid-argument failure and drop the id.
 - **TaskArgs / schema validation failure:** Create fails and there is no usable task id. Fix `task_args` and retry.
-- **Credits / Cost Level rejection:** Create fails (insufficient Credits, estimate over Max Credits, or fee below admission). Check Credits; for Cost Level read `crynux://guides/cost-level` and use `get_cost_level_hints` / `set_cost_level`.
+- **Unsupported Image field for the chosen model:** Sending a non-empty `negative_prompt` or a `strength` value on a base model that does not support that field can fail on the node. Read `crynux://guides/task-args/image` (**Unsupported fields by model**), omit the forbidden field, and create again.
+- **Credits / Cost Level rejection:** Create fails (insufficient Credits, estimate over Max Credits, or fee below admission). Check Credits; for Cost Level read `crynux://guides/cost-level` and use `get_cost_level_hints` / `get_cost_level`. Propose Cost Level changes; call `set_cost_level` only when the user explicitly authorizes it.
 - **`failed` with `error_message`:** read the message and act on it. Current Crynux Network job values:
-  - `timeout` — queue wait ended before a ready run could start, or execution timed out after start (raise Cost Level with `set_cost_level`, pick a catalog row that is already ready, and/or set a larger `queue_timeout` on a **new** create)
+  - `timeout` — queue wait ended before a ready run could start, or execution timed out after start (propose a higher Cost Level, pick a catalog row that is already ready, and/or set a larger `queue_timeout` on a **new** create; call `set_cost_level` only with explicit user authorization)
   - `result_upload_timeout` — result upload timed out after validation; create again
   - `group_timeout` — validation group timed out; create again
   - `incorrect_result` / `error_reported` — execution or validation failed; change TaskArgs or model config and create again
@@ -68,7 +69,7 @@ These resources split **which model to pick** from **how to write TaskArgs**. Re
 |----------|------------------|--------------------------|
 | `crynux://guides/vram-models` | One primary LLM / Image / Video (T2V) pick per 24 / 32 / 80 / 96 GB tier; video T2V / I2V / FLF2V checkpoint table; platform notes (BitsAndBytes / GGUF / AWQ) | Field definitions; full TaskArgs JSON; Cost Level / Credits |
 | `crynux://guides/task-args/llm` | LLM field reference (schema link, defaults, AS create rules) and complete example TaskArgs JSON for each VRAM-tier LLM pick | Image / Video shapes; cross-type VRAM comparison tables |
-| `crynux://guides/task-args/image` | Image field reference and complete example TaskArgs JSON for each VRAM-tier Image pick (including `components` / GGUF / BitsAndBytes) | LLM / Video shapes; cross-type VRAM comparison tables |
+| `crynux://guides/task-args/image` | Image field reference, **which models must not use `negative_prompt` / `strength`**, and complete example TaskArgs JSON for each VRAM-tier Image pick (including `components` / GGUF / BitsAndBytes) | LLM / Video shapes; cross-type VRAM comparison tables |
 | `crynux://guides/task-args/video` | Video field reference (media modes, `task_config`, `components`, quant) and complete example TaskArgs JSON for T2V / I2V / FLF2V per VRAM tier | LLM / Image shapes; the short VRAM pick tables (those stay in `vram-models`) |
 | `crynux://guides/cost-level` | Cost Level modes, hints, create-time Credits estimate | Model / VRAM picks; TaskArgs field docs |
 
@@ -104,11 +105,11 @@ You can submit a HuggingFace model that is not in `list_models` when TaskArgs ma
 | Type | Resource | Required highlights |
 |------|----------|---------------------|
 | LLM (`task_type` 1) | `crynux://guides/task-args/llm` | `version`, `model`, `messages`; optional `dtype`, `quantization_config`, `generation_config`, tools, seed |
-| Image (`task_type` 0) | `crynux://guides/task-args/image` | `version`, `base_model`, `prompt`, `task_config`; optional `components`, `quantization_config`, `lora`, `images` |
+| Image (`task_type` 0) | `crynux://guides/task-args/image` | `version`, `base_model`, `prompt`, `task_config`; optional `components`, `quantization_config`, `lora`, `images`. Do not send `negative_prompt` / `strength` on models listed as unsupported in that guide (for example Turbo / FLUX forbid both; Qwen Image forbids `strength`) |
 | Video (`task_type` 3) | `crynux://guides/task-args/video` | `version`, `base_model`; optional prompt/image inputs, `task_config`, `components`, `quantization_config`, `loras` |
 
 ## Cost Level
 
-**Cost Level** is a **project** setting that sets each create's effective priority, task fee, and Credits charge. Read resource `crynux://guides/cost-level` for modes, field values, how to judge settings with `get_cost_level_hints`, and how to dry-run Credits with `estimate_task_credits`. Use `get_cost_level` / `set_cost_level` to read or change the project settings. MCP cannot set `task_fee` on create.
+**Cost Level** is a **project** setting that sets each create's effective priority, task fee, and Credits charge. Read resource `crynux://guides/cost-level` for modes, field values, how to judge settings with `get_cost_level_hints`, and how to dry-run Credits with `estimate_task_credits`. Use `get_cost_level` to read settings. Propose changes when needed; call `set_cost_level` only when the user explicitly authorizes changing Cost Level. MCP cannot set `task_fee` on create.
 
 Create fails when fee/Credits fail admission or exceed Max Credits, or when available Credits are insufficient.

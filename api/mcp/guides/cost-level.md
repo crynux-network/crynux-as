@@ -5,9 +5,11 @@ Cost Level is a **project** setting. On each create, Crynux AS resolves it to th
 Use MCP tools:
 
 - `get_cost_level` — read the project's current settings
-- `set_cost_level` — change mode and/or values
+- `set_cost_level` — change mode and/or values **only when the user explicitly authorizes the change**
 - `get_cost_level_hints` — read Static bounds, queue median, live queue high/low, and the default Max Credits
 - `estimate_task_credits` — dry-run create-time Credits and fee for one task under the current Cost Level
+
+Do **not** call `set_cost_level` on your own. Without explicit user authorization, read the current settings and hints, then propose suggested values only.
 
 MCP cannot set `task_fee` on create. AS always computes the fee from Cost Level. `queue_timeout` only caps how long a task may wait in the queue; it does not raise Cost Level.
 
@@ -78,6 +80,6 @@ Use estimate after changing Cost Level, or before a large create, to confirm Max
 
 ## Typical create failures tied to Cost Level
 
-- Fee or Credits fail admission, or estimate exceeds Max Credits → create fails; adjust with `set_cost_level` after reading hints. `estimate_task_credits` returns the same admission errors without locking Credits.
+- Fee or Credits fail admission, or estimate exceeds Max Credits → create fails; after reading hints, propose Cost Level changes and call `set_cost_level` only with explicit user authorization. `estimate_task_credits` returns the same admission errors without locking Credits.
 - Insufficient available Credits → payment failure on create; Cost Level tools do not add Credits. Estimate returns `sufficient: false` instead of a payment error.
 - Cost Level behind many higher-priority queued tasks → longer queue wait until `queue_timeout`.

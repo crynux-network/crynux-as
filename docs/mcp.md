@@ -48,7 +48,7 @@ Remote MCP MUST provide:
 | `batch_abort_tasks` | Batch abort (1–100 IDs). |
 | `get_task_llm` | Return the LLM result JSON text for a successful LLM task. |
 | `get_cost_level` | Return the project's Cost Level settings. |
-| `set_cost_level` | Partially update the project's Cost Level settings. |
+| `set_cost_level` | Partially update the project's Cost Level settings. Tool description MUST require explicit user authorization before calling; without it the client MUST only propose suggested settings. |
 | `get_cost_level_hints` | Return Crynux Network Static bounds, median, live queue high/low, and Max Credits default for reasonableness checks. |
 
 Remote MCP MUST NOT provide any Image or Video `download_*` or `save_*` tool, including batch download or save.
@@ -57,7 +57,7 @@ When an Image or Video task succeeds, tool responses MUST include `result_downlo
 
 `create_task` and `batch_create_tasks` tool descriptions MUST instruct the client to read resource `crynux://guides/raw-task` before calling. Those descriptions MUST also state that a `model_not_ready` create result still includes `client_task_id` and that the task keeps running so the client MUST continue with `get_task` / batch status.
 
-`get_cost_level`, `set_cost_level`, `get_cost_level_hints`, and `estimate_task_credits` tool descriptions MUST instruct the client to read resource `crynux://guides/cost-level` before calling. Cost Level get/set/hints MUST use the same validation and field meanings as the ProjectAuth HTTP routes in [raw-task-api.md](./raw-task-api.md). `get_cost_level_hints` MUST NOT return Provider fields.
+`get_cost_level`, `set_cost_level`, `get_cost_level_hints`, and `estimate_task_credits` tool descriptions MUST instruct the client to read resource `crynux://guides/cost-level` before calling. The `set_cost_level` tool description and Cost Level guide MUST state that the client MUST NOT call `set_cost_level` unless the user explicitly authorizes changing Cost Level, and that without that authorization the client MUST only propose suggested settings. Cost Level get/set/hints MUST use the same validation and field meanings as the ProjectAuth HTTP routes in [raw-task-api.md](./raw-task-api.md). `get_cost_level_hints` MUST NOT return Provider fields.
 
 `estimate_task_credits` MUST accept `task_args`, `task_type`, and optional `min_vram` with the same meanings as `create_task`. It MUST call `POST /inference_tasks/estimate` semantics: create-time Credits and fee under the current Cost Level, without creating a job or locking Credits. The tool description MUST state that this is a create-time estimate and that LLM settlement MAY differ when actual token usage differs from the precheck estimates.
 
