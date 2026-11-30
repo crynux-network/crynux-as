@@ -26,11 +26,11 @@ Image and video results come back as download links in the conversation. To save
 - **TaskArgs / schema validation failure:** Create fails and there is no usable task id. Fix `task_args` and retry.
 - **Unsupported Image field for the chosen model:** Sending a non-empty `negative_prompt` or a `strength` value on a base model that does not support that field can fail on the node. Read `crynux://guides/task-args/image` (**Unsupported fields by model**), omit the forbidden field, and create again.
 - **Credits / Cost Level rejection:** Create fails (insufficient Credits, estimate over Max Credits, or fee below admission). Check Credits; for Cost Level read `crynux://guides/cost-level` and use `get_cost_level_hints` / `get_cost_level`. Propose Cost Level changes; call `set_cost_level` only when the user explicitly authorizes it.
-- **`failed` with `error_message`:** read the message and act on it. Current Crynux Network job values:
+- **`failed` with `error_message`:** read the message and act on it. The message may be a concrete TaskArgs failure explanation from the network (for example that the selected model does not support `negative_prompt` or `strength`); fix TaskArgs or model config and create again. Other Crynux Network job values:
   - `timeout` — queue wait ended before a ready run could start, or execution timed out after start (propose a higher Cost Level, pick a catalog row that is already ready, and/or set a larger `queue_timeout` on a **new** create; call `set_cost_level` only with explicit user authorization)
   - `result_upload_timeout` — result upload timed out after validation; create again
   - `group_timeout` — validation group timed out; create again
-  - `incorrect_result` / `error_reported` — execution or validation failed; change TaskArgs or model config and create again
+  - `incorrect_result` / `error_reported` — execution or validation failed without a concrete protocol message; change TaskArgs or model config and create again
 
 ## Model overview
 
