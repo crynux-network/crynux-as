@@ -4,7 +4,60 @@ import (
 	"math/big"
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
 )
+
+func TestCheckTaskArgsRulesConfigRequiresFieldForbiddenModels(t *testing.T) {
+	v := viper.New()
+	prev := GetConfig()
+	t.Cleanup(func() { SetConfigForTest(prev) })
+
+	SetConfigForTest(&AppConfig{})
+	err := checkTaskArgsRulesConfig(v)
+	if err == nil {
+		t.Fatal("missing field_forbidden_models was accepted")
+	}
+	if !strings.Contains(err.Error(), "task_args_rules.field_forbidden_models is not set") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCheckTaskArgsRulesConfigRejectsUnknownField(t *testing.T) {
+	v := viper.New()
+	v.Set("task_args_rules.field_forbidden_models", map[string][]string{
+		"guidance_scale": {"org/model"},
+	})
+	prev := GetConfig()
+	t.Cleanup(func() { SetConfigForTest(prev) })
+
+	cfg := &AppConfig{}
+	cfg.TaskArgsRules.FieldForbiddenModels = map[string][]string{
+		"guidance_scale": {"org/model"},
+	}
+	SetConfigForTest(cfg)
+	err := checkTaskArgsRulesConfig(v)
+	if err == nil {
+		t.Fatal("unknown field key was accepted")
+	}
+	if !strings.Contains(err.Error(), "unknown field") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCheckTaskArgsRulesConfigAllowsEmptyMap(t *testing.T) {
+	v := viper.New()
+	v.Set("task_args_rules.field_forbidden_models", map[string][]string{})
+	prev := GetConfig()
+	t.Cleanup(func() { SetConfigForTest(prev) })
+
+	cfg := &AppConfig{}
+	cfg.TaskArgsRules.FieldForbiddenModels = map[string][]string{}
+	SetConfigForTest(cfg)
+	if err := checkTaskArgsRulesConfig(v); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestCheckLLMConfigRejectsZeroModelsCatalogRefreshInterval(t *testing.T) {
 	prev := GetConfig()

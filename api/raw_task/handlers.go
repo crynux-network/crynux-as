@@ -431,6 +431,13 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	if err := models.ValidateTaskArgsQuantizationCompat(taskArgs, taskType); err != nil {
 		return nil, fmt.Errorf("invalid task_args: %s", err.Error())
 	}
+	if err := models.ValidateTaskArgsFieldRules(
+		taskArgs,
+		taskType,
+		config.GetConfig().TaskArgsRules.FieldForbiddenModels,
+	); err != nil {
+		return nil, fmt.Errorf("invalid task_args: %s", err.Error())
+	}
 	if err := models.ValidateCrynuxTaskArgsSize(taskArgs, config.GetConfig().LLM.MaxCrynuxTaskArgsBytes); err != nil {
 		return nil, err
 	}

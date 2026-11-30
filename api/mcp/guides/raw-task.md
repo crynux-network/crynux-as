@@ -24,7 +24,8 @@ Image and video results come back as download links in the conversation. To save
 
 - **`model_not_ready`:** The required model files are not on disk yet, but the task **was created** and **keeps running** on Crynux AS. Keep the returned `client_task_id` and poll with `get_task` / batch status until `success` or `failed`. Do not treat this as a simple invalid-argument failure and drop the id.
 - **TaskArgs / schema validation failure:** Create fails and there is no usable task id. Fix `task_args` and retry.
-- **Unsupported Image field for the chosen model:** Sending a non-empty `negative_prompt` or a `strength` value on a base model that does not support that field can fail on the node. Read `crynux://guides/task-args/image` (**Unsupported fields by model**), omit the forbidden field, and create again.
+- **`strength` without images:** For Image tasks, if `images` is omitted, null, or empty, do not set `strength`. Crynux AS returns HTTP 400 on create (error on `strength`). Read `crynux://guides/task-args/image` (**Strength without images**).
+- **Unsupported Image field for the chosen model:** Sending a non-empty `negative_prompt` or a `strength` value on a base model that does not support that field fails create with HTTP 400. Read `crynux://guides/task-args/image` (**Unsupported fields by model**), omit the forbidden field, and create again.
 - **Credits / Cost Level rejection:** Create fails (insufficient Credits, estimate over Max Credits, or fee below admission). Check Credits; for Cost Level read `crynux://guides/cost-level` and use `get_cost_level_hints` / `get_cost_level`. Propose Cost Level changes; call `set_cost_level` only when the user explicitly authorizes it.
 - **`failed` with `error_message`:** read the message and act on it. The message may be a concrete TaskArgs failure explanation from the network (for example that the selected model does not support `negative_prompt` or `strength`); fix TaskArgs or model config and create again. Other Crynux Network job values:
   - `timeout` — queue wait ended before a ready run could start, or execution timed out after start (propose a higher Cost Level, pick a catalog row that is already ready, and/or set a larger `queue_timeout` on a **new** create; call `set_cost_level` only with explicit user authorization)
@@ -69,7 +70,7 @@ These resources split **which model to pick** from **how to write TaskArgs**. Re
 |----------|------------------|--------------------------|
 | `crynux://guides/vram-models` | One primary LLM / Image / Video (T2V) pick per 24 / 32 / 80 / 96 GB tier; video T2V / I2V / FLF2V checkpoint table; platform notes (BitsAndBytes / GGUF / AWQ) | Field definitions; full TaskArgs JSON; Cost Level / Credits |
 | `crynux://guides/task-args/llm` | LLM field reference (schema link, defaults, AS create rules) and complete example TaskArgs JSON for each VRAM-tier LLM pick | Image / Video shapes; cross-type VRAM comparison tables |
-| `crynux://guides/task-args/image` | Image field reference, **which models must not use `negative_prompt` / `strength`**, and complete example TaskArgs JSON for each VRAM-tier Image pick (including `components` / GGUF / BitsAndBytes) | LLM / Video shapes; cross-type VRAM comparison tables |
+| `crynux://guides/task-args/image` | Image field reference, **no `strength` without images**, **which models must not use `negative_prompt` / `strength`**, and complete example TaskArgs JSON for each VRAM-tier Image pick (including `components` / GGUF / BitsAndBytes) | LLM / Video shapes; cross-type VRAM comparison tables |
 | `crynux://guides/task-args/video` | Video field reference (media modes, `task_config`, `components`, quant) and complete example TaskArgs JSON for T2V / I2V / FLF2V per VRAM tier | LLM / Image shapes; the short VRAM pick tables (those stay in `vram-models`) |
 | `crynux://guides/cost-level` | Cost Level modes, hints, create-time Credits estimate | Model / VRAM picks; TaskArgs field docs |
 
@@ -105,7 +106,7 @@ You can submit a HuggingFace model that is not in `list_models` when TaskArgs ma
 | Type | Resource | Required highlights |
 |------|----------|---------------------|
 | LLM (`task_type` 1) | `crynux://guides/task-args/llm` | `version`, `model`, `messages`; optional `dtype`, `quantization_config`, `generation_config`, tools, seed |
-| Image (`task_type` 0) | `crynux://guides/task-args/image` | `version`, `base_model`, `prompt`, `task_config`; optional `components`, `quantization_config`, `lora`, `images`. Do not send `negative_prompt` / `strength` on models listed as unsupported in that guide (for example Turbo / FLUX forbid both; Qwen Image forbids `strength`) |
+| Image (`task_type` 0) | `crynux://guides/task-args/image` | `version`, `base_model`, `prompt`, `task_config`; optional `components`, `quantization_config`, `lora`, `images`. Do not set `strength` when `images` is omitted or empty. Do not send `negative_prompt` / `strength` on models listed as unsupported in that guide (for example Turbo / FLUX forbid both; Qwen Image forbids `strength`) |
 | Video (`task_type` 3) | `crynux://guides/task-args/video` | `version`, `base_model`; optional prompt/image inputs, `task_config`, `components`, `quantization_config`, `loras` |
 
 ## Cost Level

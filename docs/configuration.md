@@ -32,6 +32,12 @@ Deposit scan and conversion rules are specified in [deposit-processing.md](./dep
 
 `task_schema.stable_diffusion_inference`, `task_schema.gpt_inference`, `task_schema.stable_diffusion_finetune_lora`, and `task_schema.video_inference` MUST be present schema URLs used to validate Raw TaskArgs before Credits reservation.
 
+## TaskArgs Field Rules
+
+`task_args_rules.field_forbidden_models` MUST be present. It is a map from Image TaskArgs field name to a list of Hugging Face model repository names that MUST NOT receive a meaningful value for that field. An empty map disables the configured forbid check. Each model name MUST be compared after the same Hugging Face repository lowercasing used for TaskArgs model-name normalization. Allowed field keys are `negative_prompt` and `strength`. An unknown field key MUST make process startup fail.
+
+The fixed Image rule that `strength` is not allowed when `images` is omitted or empty is implemented in code and is not configured under `task_args_rules`. Create-time behavior for both layers is specified in [raw-task-api.md](./raw-task-api.md).
+
 ## LLM and Task Runtime
 
 Shared LLM and Raw Task runtime fields, including refresh intervals, Cost Level bounds, `task_result_dir`, `job_retention_days`, and `max_crynux_task_args_bytes`, are specified in [llm-api.md](./llm-api.md), [raw-task-api.md](./raw-task-api.md), and [llm-job-processing.md](./llm-job-processing.md).

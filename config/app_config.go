@@ -131,7 +131,15 @@ type AppConfig struct {
 		VideoInference              string `mapstructure:"video_inference"`
 	} `mapstructure:"task_schema"`
 
+	TaskArgsRules TaskArgsRulesConfig `mapstructure:"task_args_rules"`
+
 	Provider ProviderConfig `mapstructure:"provider"`
+}
+
+// TaskArgsRulesConfig holds configurable Image TaskArgs field × model forbid lists.
+// Layer-1 rules (for example strength without images) are fixed in code, not here.
+type TaskArgsRulesConfig struct {
+	FieldForbiddenModels map[string][]string `mapstructure:"field_forbidden_models"`
 }
 
 type ProviderUsageWeightsConfig struct {

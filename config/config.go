@@ -68,6 +68,9 @@ func InitConfig(configPath string) error {
 	if err := checkTaskSchemaConfig(); err != nil {
 		return err
 	}
+	if err := checkTaskArgsRulesConfig(v); err != nil {
+		return err
+	}
 	if err := checkLLMConfig(); err != nil {
 		return err
 	}
@@ -271,6 +274,23 @@ func checkTaskSchemaConfig() error {
 	}
 	if strings.TrimSpace(schema.VideoInference) == "" {
 		return errors.New("task_schema.video_inference is not set")
+	}
+	return nil
+}
+
+var allowedTaskArgsRuleFields = map[string]struct{}{
+	"negative_prompt": {},
+	"strength":        {},
+}
+
+func checkTaskArgsRulesConfig(v *viper.Viper) error {
+	if !v.IsSet("task_args_rules.field_forbidden_models") {
+		return errors.New("task_args_rules.field_forbidden_models is not set")
+	}
+	for field := range appConfig.TaskArgsRules.FieldForbiddenModels {
+		if _, ok := allowedTaskArgsRuleFields[field]; !ok {
+			return fmt.Errorf("task_args_rules.field_forbidden_models contains unknown field %q", field)
+		}
 	}
 	return nil
 }

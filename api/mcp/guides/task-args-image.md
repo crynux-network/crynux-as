@@ -15,7 +15,7 @@ Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main
 | `dtype` | Concrete dtype: `float16`, `bfloat16`, or `float32`. Prefer the catalog row. |
 | `negative_prompt` | Optional. Omit or leave empty on models that do not support it (see **Unsupported fields by model**). |
 | `images` | Optional data-URL inputs for edit / img2img. |
-| `strength` | Optional classic img2img strength (`0`–`1`). Omit entirely on pipelines that do not accept it (see **Unsupported fields by model**). For Qwen Image and FLUX.2 image edit, pass `images` only — do **not** set `strength`. |
+| `strength` | Optional classic img2img strength (`0`–`1`). Do **not** set `strength` when `images` is omitted, null, or empty — Crynux AS create rejects that with HTTP 400 (error on `strength`, not on `images`). Text-to-image may omit `images`; just leave `strength` out. Also omit entirely on pipelines that do not accept it even with images (see **Unsupported fields by model**). For Qwen Image and FLUX.2 image edit, pass `images` only — do **not** set `strength`. |
 | `lora` | Optional. Nested fields below. Prefer the catalog row value (`null` or object) as a set with `dtype` / `components` / `quantization_config`. |
 | `components` | Optional. Nested fields below. Prefer the catalog row. Changes the required model file set. |
 | `quantization_config` | Optional object or `null`. Nested fields below. Prefer the catalog row. Crynux AS accepts only `quant_method` `bitsandbytes` here; GGUF uses `components`, not this object. |
@@ -112,9 +112,13 @@ Object fields (all required when the object is present):
 
 `quantization_config` does **not** change the required download file set by itself (weights still come from `base_model` / `components`). It does change run-config identity. Prefer copying the full `list_models` row rather than inventing a new quant mix.
 
+## Strength without images
+
+For every Image base model, if `images` is omitted, null, or an empty array, do **not** set `strength` (including `0`). Crynux AS create / estimate / batch returns HTTP 400 on `task_args` for that mistake. Omitting `images` for text-to-image is valid; the invalid choice is sending `strength` in that case.
+
 ## Unsupported fields by model
 
-Some Image base models reject certain TaskArgs fields at run time. Sending a non-empty forbidden field can make the node fail immediately while the network wait looks like a timeout. Prefer omitting the field (do not send an empty string for `negative_prompt` if the model forbids it; do not send `strength` at all when forbidden).
+Some Image base models reject certain TaskArgs fields even when create would otherwise accept them. Crynux AS create / estimate / batch also returns HTTP 400 for these forbid pairs before Credits are locked. Prefer omitting the field (do not send an empty string for `negative_prompt` if the model forbids it; do not send `strength` at all when forbidden).
 
 | Field | Do **not** set a meaningful value when `base_model.name` is (case-insensitive) |
 |-------|----------------------------------------------------------------------------------|
