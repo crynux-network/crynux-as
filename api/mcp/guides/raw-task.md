@@ -64,26 +64,17 @@ Prefer rows with `on_disk_node_count >= 1`. Copy **one entire row** into TaskArg
 
 ### Related guides (VRAM vs TaskArgs)
 
-These resources split **which model to pick** from **how to write TaskArgs**. Read only what you need.
+These resources split **which model to use** from **how to write TaskArgs**. Read only what you need.
 
-| Resource | What it contains | What it does not contain |
-|----------|------------------|--------------------------|
-| `crynux://guides/vram-models` | One primary LLM / Image / Video (T2V) pick per 24 / 32 / 80 / 96 GB tier; video T2V / I2V / FLF2V checkpoint table; platform notes (BitsAndBytes / GGUF / AWQ) | Field definitions; full TaskArgs JSON; Cost Level / Credits |
-| `crynux://guides/task-args/llm` | LLM field reference (schema link, defaults, AS create rules) and complete example TaskArgs JSON for each VRAM-tier LLM pick | Image / Video shapes; cross-type VRAM comparison tables |
-| `crynux://guides/task-args/image` | Image field reference, **no `strength` without images**, **which models must not use `negative_prompt` / `strength`**, and complete example TaskArgs JSON for each VRAM-tier Image pick (including `components` / GGUF / BitsAndBytes) | LLM / Video shapes; cross-type VRAM comparison tables |
-| `crynux://guides/task-args/video` | Video field reference (media modes, `task_config`, `components`, quant) and complete example TaskArgs JSON for T2V / I2V / FLF2V per VRAM tier | LLM / Image shapes; the short VRAM pick tables (those stay in `vram-models`) |
-| `crynux://guides/cost-level` | Cost Level modes, hints, create-time Credits estimate | Model / VRAM picks; TaskArgs field docs |
+| Resource | What it contains |
+|----------|------------------|
+| `crynux://guides/vram-models` | Which Chat, Image, and Video model and quant to use on 24 / 32 / 80 / 96 GB GPUs |
+| `crynux://guides/task-args/llm` | LLM field reference (schema link, defaults, AS create rules) and complete example TaskArgs JSON for each VRAM-tier LLM model |
+| `crynux://guides/task-args/image` | Image field reference and complete example TaskArgs JSON for each VRAM-tier Image model |
+| `crynux://guides/task-args/video` | Video field reference (media modes, `task_config`, `components`, quant) and complete example TaskArgs JSON per VRAM tier |
+| `crynux://guides/cost-level` | Cost Level modes, hints, create-time Credits estimate |
 
-Typical order: choose a tier row in `vram-models` → open the matching task-args guide for the full JSON → set create `min_vram` from that row (or higher). Do not invent a large-model + low-`min_vram` combination outside those guides. Do not use Wan 2.2 A14B on 24 GB.
-
-Short summary of the primary picks (full tables and video modes: `vram-models`):
-
-| Tier | LLM | Image | Video (T2V) |
-|------|-----|-------|-------------|
-| 24 GB | `Qwen/Qwen3.5-9B` bf16 | `Qwen/Qwen-Image-2.1-Turbo` GGUF Q4 + text_encoder BitsAndBytes NF4 | `Wan-AI/Wan2.2-TI2V-5B-Diffusers` BitsAndBytes NF4 |
-| 32 GB | `Qwen/Qwen3.8-27B` BitsAndBytes INT8 | `Qwen/Qwen-Image-2.1` BitsAndBytes NF4 | `Wan-AI/Wan2.2-T2V-A14B-Diffusers` BitsAndBytes NF4 |
-| 80 GB | `Qwen/Qwen3.8-27B` bf16 | `black-forest-labs/FLUX.2-klein-4B` bf16 | `Wan-AI/Wan2.2-T2V-A14B-Diffusers` BitsAndBytes NF4 |
-| 96 GB | `Qwen/Qwen3.8-27B` bf16 (`min_vram` 96) | `Qwen/Qwen-Image-2.1` bf16 | `Wan-AI/Wan2.2-T2V-A14B-Diffusers` bf16 |
+Typical order: in `vram-models`, choose a Chat, Image, or Video model for your GPU class → open the matching task-args guide for the full JSON → set create `min_vram` from that model’s tier (or higher).
 
 ### Changing a config
 
@@ -97,7 +88,7 @@ You can submit a HuggingFace model that is not in `list_models` when TaskArgs ma
 
 ## TaskArgs overview
 
-`task_args` is a JSON string validated against the task schema before the job is created. Field-by-field rules and **complete example JSON** (including the VRAM-tier picks above) live only in the type-specific guides.
+`task_args` is a JSON string validated against the task schema before the job is created. Field-by-field rules and **complete example JSON** (including the VRAM-tier models in `vram-models`) live only in the type-specific guides.
 
 - LLM schema: https://github.com/crynux-network/gpt-task/blob/main/schema/gpt-inference-task.json
 - Image schema: https://github.com/crynux-network/stable-diffusion-task/blob/main/schema/image-task.json
@@ -106,7 +97,7 @@ You can submit a HuggingFace model that is not in `list_models` when TaskArgs ma
 | Type | Resource | Required highlights |
 |------|----------|---------------------|
 | LLM (`task_type` 1) | `crynux://guides/task-args/llm` | `version`, `model`, `messages`; optional `dtype`, `quantization_config`, `generation_config`, tools, seed |
-| Image (`task_type` 0) | `crynux://guides/task-args/image` | `version`, `base_model`, `prompt`, `task_config`; optional `components`, `quantization_config`, `lora`, `images`. Do not set `strength` when `images` is omitted or empty. Do not send `negative_prompt` / `strength` on models listed as unsupported in that guide (for example Turbo / FLUX forbid both; Qwen Image forbids `strength`) |
+| Image (`task_type` 0) | `crynux://guides/task-args/image` | `version`, `base_model`, `prompt`, `task_config`; optional `components`, `quantization_config`, `lora`, `images` |
 | Video (`task_type` 3) | `crynux://guides/task-args/video` | `version`, `base_model`; optional prompt/image inputs, `task_config`, `components`, `quantization_config`, `loras` |
 
 ## Cost Level

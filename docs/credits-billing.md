@@ -140,7 +140,7 @@ Settlement MUST NOT raise Credits or earnings to the minimum after admission. Th
 
 `empty_queue_median_priority_gwei` is used only when presenting a queue-median hint and the queued-priority cache has never observed a non-empty queue, and when creating a project with no usable live or remembered median. It MUST NOT enter `billable_gwei` except when it becomes the project's stored `priority_gwei` at project creation through the Queue Median Hint rules in [llm-api.md](./llm-api.md).
 
-`base_vram` MUST remain aligned with Relay `task_pricing.base_vram`. Every YAML configuration template MUST set it to `8`.
+`base_vram` MUST remain aligned with Relay `task.pricing.base_vram`. Every YAML configuration template MUST set it to `8`.
 
 ## Charge Inputs
 

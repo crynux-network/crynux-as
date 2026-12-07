@@ -134,7 +134,9 @@ Notes:
 
 Which model and quant to pick for each GPU class is listed in `crynux://guides/vram-models`. Create with `task_type=0` and the matching `min_vram`.
 
-### 24 GB — `Qwen/Qwen-Image-2.1-Turbo` GGUF Q4 + text_encoder BitsAndBytes NF4
+### 24 GB — `Qwen/Qwen-Image-2.1-Turbo` + community GGUF Q4 `transformer` + `text_encoder` BitsAndBytes NF4
+
+`base_model` stays the official Turbo repo. The `transformer` weight is a community GGUF file from `components` (not dynamic BitsAndBytes on the official transformer).
 
 ```json
 {

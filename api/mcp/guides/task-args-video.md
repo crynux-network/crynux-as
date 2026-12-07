@@ -28,6 +28,8 @@ Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main
 
 Input mode is derived from which media fields you set: `t2v`, `i2v`, `flf2v`, `keyframes`, `r2v`, `v2v`, `animate`, or `a2v`.
 
+Wan 2.1 / 2.2 checkpoints produce a video-only `mp4` (no generated soundtrack). `MiniMaxAI/MiniMax-H3` covers T2V / I2V / FLF2V / R2V (`references`) and always generates a soundtrack with the video; create `min_vram` MUST be greater than `70` (use `71`). Checkpoint and quant by VRAM tier are in `crynux://guides/vram-models`.
+
 ### `task_config`
 
 | Field | Handling |
@@ -143,7 +145,7 @@ Object fields (all required when the object is present):
 
 ## Examples by VRAM tier and mode
 
-Which checkpoint and quant to pick for T2V / I2V / FLF2V on each GPU class is listed in `crynux://guides/vram-models`. Create with `task_type=3` and the matching `min_vram`. Replace `"data:image/png;base64,..."` with real image data URLs.
+Which checkpoint and quant to pick for each video mode and GPU class is listed in `crynux://guides/vram-models`. Create with `task_type=3` and the matching `min_vram`. Replace `"data:image/png;base64,..."` with real image data URLs.
 
 ### 24 GB — T2V — `Wan-AI/Wan2.2-TI2V-5B-Diffusers` BitsAndBytes NF4
 
@@ -415,6 +417,137 @@ Same checkpoint as I2V-A14B; add `last_image`. On 32 GB you may also keep the 24
   },
   "pipeline_args": {"guidance_scale_2": 3.0},
   "quantization_config": null
+}
+```
+
+### >70 GB — T2V — `MiniMaxAI/MiniMax-H3` BitsAndBytes NF4
+
+With audio. Create with `min_vram` greater than `70` (use `71`). Omit `negative_prompt` and `guidance_scale` (guidance-distilled; non-empty `negative_prompt` is rejected). `width` and `height` MUST be multiples of `32`. `num_frames` MUST satisfy `num_frames % 17 == 5` and `5s <= num_frames / 24 <= 15s` (for example `124` ≈ 5.17s). Use `fps` `24`. Put spoken lines in `<d>[English] ...</d>`; keep them short enough for the clip; describe visuals, room tone / SFX, and music in the same prompt (for example `integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`).
+
+```json
+{
+  "version": "3.8.1",
+  "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
+  "dtype": "bfloat16",
+  "prompt": "integrated_multimodal_description: [Shot 1] A golden retriever runs across a sunny meadow. Soft wind in the grass. A narrator with a calm male voice (S1) says: <d>[English] Morning light finds the trail.</d>\noverall_soundscape: Wind, distant birds, paws on grass, and the spoken line.\nnon_diegetic_music: N/A",
+  "task_config": {
+    "width": 832,
+    "height": 480,
+    "num_frames": 124,
+    "fps": 24,
+    "steps": 50,
+    "seed": 0
+  },
+  "quantization_config": {
+    "quant_method": "bitsandbytes",
+    "components_to_quantize": ["transformer", "text_encoder"],
+    "quant_kwargs": {
+      "load_in_4bit": true,
+      "bnb_4bit_quant_type": "nf4",
+      "bnb_4bit_compute_dtype": "bfloat16",
+      "bnb_4bit_use_double_quant": false
+    }
+  }
+}
+```
+
+### >70 GB — I2V — `MiniMaxAI/MiniMax-H3` BitsAndBytes NF4
+
+Same checkpoint, quant, create `min_vram` greater than `70` (use `71`), and H3 constraints as the T2V example; prompt + `image` (with audio).
+
+```json
+{
+  "version": "3.8.1",
+  "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
+  "dtype": "bfloat16",
+  "prompt": "integrated_multimodal_description: [Shot 1] Photorealistic medium shot, static camera. A barista behind a cafe counter pours espresso from the start frame, then looks up and says with a clear female voice (S1): <d>[English] Your order is ready.</d> Her mouth moves in sync with the line.\noverall_soundscape: Soft cafe room tone, espresso machine hiss, cup on saucer, and her spoken voice.\nnon_diegetic_music: N/A",
+  "image": "data:image/png;base64,...",
+  "task_config": {
+    "width": 576,
+    "height": 1024,
+    "num_frames": 124,
+    "fps": 24,
+    "steps": 50,
+    "seed": 1
+  },
+  "quantization_config": {
+    "quant_method": "bitsandbytes",
+    "components_to_quantize": ["transformer", "text_encoder"],
+    "quant_kwargs": {
+      "load_in_4bit": true,
+      "bnb_4bit_quant_type": "nf4",
+      "bnb_4bit_compute_dtype": "bfloat16",
+      "bnb_4bit_use_double_quant": false
+    }
+  }
+}
+```
+
+### >70 GB — FLF2V — `MiniMaxAI/MiniMax-H3` BitsAndBytes NF4
+
+Same checkpoint, quant, create `min_vram` greater than `70` (use `71`), and H3 constraints as the T2V example; prompt + `image` + `last_image` (with audio).
+
+```json
+{
+  "version": "3.8.1",
+  "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
+  "dtype": "bfloat16",
+  "prompt": "How the reference pictures align with the target video — Picture 1 aligns with the 0.00-second mark; Picture 2 aligns with the 5.17-second mark.\n\nintegrated_multimodal_description: [Shot 1] Photorealistic medium shot, static camera. A barista behind a cafe counter pours espresso, then looks up and says with a clear female voice (S1): <d>[English] Your order is ready.</d> Her mouth moves in sync with the line.\noverall_soundscape: Soft cafe room tone, espresso machine hiss, cup on saucer, and her spoken voice.\nnon_diegetic_music: N/A",
+  "image": "data:image/png;base64,...",
+  "last_image": "data:image/png;base64,...",
+  "task_config": {
+    "width": 576,
+    "height": 1024,
+    "num_frames": 124,
+    "fps": 24,
+    "steps": 50,
+    "seed": 1
+  },
+  "quantization_config": {
+    "quant_method": "bitsandbytes",
+    "components_to_quantize": ["transformer", "text_encoder"],
+    "quant_kwargs": {
+      "load_in_4bit": true,
+      "bnb_4bit_quant_type": "nf4",
+      "bnb_4bit_compute_dtype": "bfloat16",
+      "bnb_4bit_use_double_quant": false
+    }
+  }
+}
+```
+
+### >70 GB — R2V — `MiniMaxAI/MiniMax-H3` BitsAndBytes NF4
+
+Same H3 constraints and create `min_vram` greater than `70` (use `71`) as the T2V example (with audio). Use `references` (ordered image / video / audio items), not `image` / `last_image`. Bind prompt tags such as `<Picture 1>` to list order. Quantize `transformer_ref` and `text_encoder` (this mode loads `transformer_ref`, not `transformer`).
+
+```json
+{
+  "version": "3.8.1",
+  "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
+  "dtype": "bfloat16",
+  "prompt": "integrated_multimodal_description: [Shot 1] The person from <Picture 1> stands in the room from <Picture 2>, looks toward the camera, and says with a clear female voice (S1): <d>[English] Welcome in.</d> Her mouth moves in sync with the line.\noverall_soundscape: Soft room tone and her spoken voice.\nnon_diegetic_music: N/A",
+  "references": [
+    {"type": "image", "data": "data:image/png;base64,..."},
+    {"type": "image", "data": "data:image/png;base64,..."}
+  ],
+  "task_config": {
+    "width": 576,
+    "height": 1024,
+    "num_frames": 124,
+    "fps": 24,
+    "steps": 50,
+    "seed": 2
+  },
+  "quantization_config": {
+    "quant_method": "bitsandbytes",
+    "components_to_quantize": ["transformer_ref", "text_encoder"],
+    "quant_kwargs": {
+      "load_in_4bit": true,
+      "bnb_4bit_quant_type": "nf4",
+      "bnb_4bit_compute_dtype": "bfloat16",
+      "bnb_4bit_use_double_quant": false
+    }
+  }
 }
 ```
 

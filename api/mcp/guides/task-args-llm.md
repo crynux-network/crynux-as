@@ -140,43 +140,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 }
 ```
 
-### 32 GB — `Qwen/Qwen3.8-27B` BitsAndBytes INT8
-
-```json
-{
-  "version": "3.7.0",
-  "model": "Qwen/Qwen3.8-27B",
-  "dtype": "bfloat16",
-  "messages": [{"role": "user", "content": "Say hello in one sentence."}],
-  "generation_config": {"max_new_tokens": 256},
-  "quantization_config": {
-    "quant_method": "bitsandbytes",
-    "quant_kwargs": {
-      "load_in_8bit": true,
-      "llm_int8_threshold": 6.0
-    }
-  },
-  "seed": 42
-}
-```
-
-### 80 GB / 96 GB — `Qwen/Qwen3.8-27B` bf16
-
-```json
-{
-  "version": "3.7.0",
-  "model": "Qwen/Qwen3.8-27B",
-  "dtype": "bfloat16",
-  "messages": [{"role": "user", "content": "Say hello in one sentence."}],
-  "generation_config": {"max_new_tokens": 256},
-  "quantization_config": null,
-  "seed": 42
-}
-```
-
-Use `min_vram=80` or `min_vram=96`.
-
-### BitsAndBytes 4-bit NF4 (optional)
+### 32 GB — `Qwen/Qwen3.8-27B` BitsAndBytes NF4
 
 ```json
 {
@@ -197,6 +161,22 @@ Use `min_vram=80` or `min_vram=96`.
   "seed": 42
 }
 ```
+
+### 80 GB / 96 GB — `Qwen/Qwen3.8-27B` bf16
+
+```json
+{
+  "version": "3.7.0",
+  "model": "Qwen/Qwen3.8-27B",
+  "dtype": "bfloat16",
+  "messages": [{"role": "user", "content": "Say hello in one sentence."}],
+  "generation_config": {"max_new_tokens": 256},
+  "quantization_config": null,
+  "seed": 42
+}
+```
+
+Use `min_vram=80` or `min_vram=95`.
 
 ### Fine-grained FP8 (optional)
 
