@@ -3,7 +3,11 @@ package api
 import (
 	"fmt"
 	"math"
+	"net/http"
+	"net/url"
 	"os"
+	"regexp"
+	"runtime/debug"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -11,6 +15,43 @@ import (
 )
 
 const accessLogTimeFormat = "02/Jan/2006:15:04:05 -0700"
+
+// Also redact generated keys on paths that do not match an MCP route.
+var mcpCredentialPaths = []*regexp.Regexp{
+	regexp.MustCompile(`(/api/[^/?#\s]+/)[^/?#\s]+(/mcp(?:[/\s?#]|$))`),
+	regexp.MustCompile(`(/api/[0-9a-f]{64}/)[0-9a-f]{64}([/\s?#]|$)`),
+}
+
+func redactMCPCredential(value string) string {
+	decoded, err := url.PathUnescape(value)
+	if err != nil {
+		decoded = value
+	}
+	redacted := decoded
+	for _, pattern := range mcpCredentialPaths {
+		redacted = pattern.ReplaceAllString(redacted, "${1}[redacted]${2}")
+	}
+	if redacted == decoded {
+		return value
+	}
+	return redacted
+}
+
+func recoverHTTPRequest() gin.HandlerFunc {
+	standardRecovery := gin.Recovery()
+	privateRecovery := gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
+		logrus.Errorf("Panic on credentialed MCP request:\n%s", debug.Stack())
+		c.AbortWithStatus(http.StatusInternalServerError)
+	})
+	return func(c *gin.Context) {
+		if redactMCPCredential(c.Request.URL.Path) != c.Request.URL.Path ||
+			redactMCPCredential(c.Request.Referer()) != c.Request.Referer() {
+			privateRecovery(c)
+			return
+		}
+		standardRecovery(c)
+	}
+}
 
 func AccessLogger(logger logrus.FieldLogger, notLogged ...string) gin.HandlerFunc {
 	hostname, err := os.Hostname()
@@ -27,7 +68,7 @@ func AccessLogger(logger logrus.FieldLogger, notLogged ...string) gin.HandlerFun
 	}
 
 	return func(c *gin.Context) {
-		path := c.Request.URL.Path
+		path := redactMCPCredential(c.Request.URL.Path)
 		start := time.Now()
 
 		c.Next()
@@ -40,8 +81,8 @@ func AccessLogger(logger logrus.FieldLogger, notLogged ...string) gin.HandlerFun
 		latency := int(math.Ceil(float64(stop.Nanoseconds()) / 1000000.0))
 		statusCode := c.Writer.Status()
 		clientIP := c.ClientIP()
-		clientUserAgent := c.Request.UserAgent()
-		referer := c.Request.Referer()
+		clientUserAgent := redactMCPCredential(c.Request.UserAgent())
+		referer := redactMCPCredential(c.Request.Referer())
 		dataLength := c.Writer.Size()
 		if dataLength < 0 {
 			dataLength = 0
@@ -60,7 +101,11 @@ func AccessLogger(logger logrus.FieldLogger, notLogged ...string) gin.HandlerFun
 		})
 
 		if len(c.Errors) > 0 {
-			entry.Debug(c.Errors.ByType(gin.ErrorTypePrivate).String())
+			if path == c.Request.URL.Path && referer == c.Request.Referer() {
+				entry.Debug(redactMCPCredential(c.Errors.ByType(gin.ErrorTypePrivate).String()))
+			} else {
+				entry.Debug("Request failed")
+			}
 			return
 		}
 

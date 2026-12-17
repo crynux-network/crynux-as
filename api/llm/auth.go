@@ -19,6 +19,14 @@ import (
 const projectContextKey = "llm_project"
 
 func ProjectAuthMiddleware() gin.HandlerFunc {
+	return projectAuthMiddleware(false)
+}
+
+func ProjectAPIKeyPathAuthMiddleware() gin.HandlerFunc {
+	return projectAuthMiddleware(true)
+}
+
+func projectAuthMiddleware(usePathKey bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		endpointToken := c.Param("endpoint_token")
 		if endpointToken == "" {
@@ -27,18 +35,20 @@ func ProjectAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		authHeader := c.GetHeader("Authorization")
-		const prefix = "Bearer "
-		if !strings.HasPrefix(authHeader, prefix) {
-			writeAuthError(c, "missing or invalid authorization header")
-			c.Abort()
-			return
-		}
-		token := strings.TrimSpace(strings.TrimPrefix(authHeader, prefix))
-		if token == "" {
-			writeAuthError(c, "missing or invalid authorization header")
-			c.Abort()
-			return
+		var token string
+		if usePathKey {
+			token = c.Param("api_key")
+		} else {
+			authHeader := c.GetHeader("Authorization")
+			const prefix = "Bearer "
+			if strings.HasPrefix(authHeader, prefix) {
+				token = strings.TrimSpace(strings.TrimPrefix(authHeader, prefix))
+			}
+			if token == "" {
+				writeAuthError(c, "missing or invalid authorization header")
+				c.Abort()
+				return
+			}
 		}
 
 		db := config.GetDB()
@@ -73,6 +83,12 @@ func ProjectAuthMiddleware() gin.HandlerFunc {
 		if utils.HashToken(token) == project.APIKeyHash {
 			c.Set(projectContextKey, &project)
 			c.Next()
+			return
+		}
+
+		if usePathKey {
+			writeAuthError(c, "invalid endpoint token or credentials")
+			c.Abort()
 			return
 		}
 

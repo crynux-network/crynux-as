@@ -1,8 +1,8 @@
 package api
 
 import (
-	asmcp "crynux_as/api/mcp"
 	"crynux_as/api/llm"
+	asmcp "crynux_as/api/mcp"
 	"crynux_as/api/raw_task"
 	"crynux_as/api/result"
 	"crynux_as/api/tools"
@@ -33,7 +33,7 @@ func GetHttpApplication(appConfig *config.AppConfig) *gin.Engine {
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"},
 		AllowHeaders:     []string{"*"},
 	}))
-	engine.Use(AccessLogger(log.StandardLogger()), gin.Recovery())
+	engine.Use(AccessLogger(log.StandardLogger()), recoverHTTPRequest())
 	engine.Use(APIVersion())
 
 	fizzEngine := fizz.NewFromEngine(engine)

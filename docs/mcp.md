@@ -6,10 +6,10 @@ Crynux AS exposes Model Context Protocol (MCP) access to the project Raw Task AP
 
 There are two delivery forms:
 
-* **Remote MCP**: Streamable HTTP hosted by Crynux AS at `/api/<endpoint_token>/mcp`.
+* **Remote MCP**: Streamable HTTP hosted by Crynux AS, with a bearer-authenticated URL and an alternative URL containing the project API key.
 * **Local MCP package**: an npm stdio package and a Claude Desktop `.mcpb` wrapper that call the same project-authenticated HTTP API from the operator machine.
 
-Both forms MUST use the same project authentication as Raw Task: `Authorization: Bearer <token>` where `<token>` is the project API key or a valid owner JWT, and the path `endpoint_token` MUST identify the same active project.
+The local package authenticates to the Raw Task API with `Authorization: Bearer <token>`. Both Remote MCP URLs require an active project and valid project credentials.
 
 ## Public Result Download Links
 
@@ -30,7 +30,20 @@ Result files remain under `llm.task_result_dir` and are removed with the job by 
 
 ### Endpoint
 
-`POST`, `GET`, and `DELETE` on `/api/<endpoint_token>/mcp` MUST serve Streamable HTTP MCP for that project. The same `ProjectAuthMiddleware` rules as Raw Task MUST apply before MCP dispatch.
+Both URLs serve the same Streamable HTTP MCP instance for `POST`, `GET`, and `DELETE`:
+
+| URL | Credential |
+|-----|------------|
+| `/api/<endpoint_token>/mcp` | `Authorization: Bearer <token>`, with a project API key or a valid owner JWT. |
+| `/api/<endpoint_token>/<api_key>/mcp` | Project API key in the URL path. No Authorization header is required. |
+
+Each request is authenticated before MCP dispatch, including requests that reuse an MCP session. The URL credential must match the active project identified by `endpoint_token`. Invalid or rotated keys and keys belonging to a different project return HTTP 401. Raw Task and OpenAI-compatible routes under `/api/<endpoint_token>/v1` retain their header-based authentication.
+
+### Deployment logging
+
+Treat the complete URL containing the API key as a credential. AS redacts it from request paths and Referer values in access logs and suppresses request dumps in panic recovery for credentialed requests.
+
+Before enabling this URL in the WebUI, configure the reverse proxy and tracing pipeline to omit credentialed URLs. Record method, status, and timing in proxy access logs, with a sanitized route if needed. Exclude the raw request line, request URI, and Referer. Ensure proxy errors also redact request lines before persistence, including errors generated before upstream dispatch. Configure trace attributes to use the route template and exclude raw URLs and Referer. Validate every layer with a disposable key on successful, unauthorized, missing-route, and failed requests before rollout.
 
 ### Tools
 

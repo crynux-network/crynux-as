@@ -27,13 +27,19 @@ func InitRoutes(engine *gin.Engine) {
 	httpServer := mcpserver.NewStreamableHTTPServer(mcpServer)
 	group := engine.Group("/api/:endpoint_token/mcp")
 	group.Use(llm.ProjectAuthMiddleware())
-	group.Use(func(c *gin.Context) {
+	pathKeyGroup := engine.Group("/api/:endpoint_token/:api_key/mcp")
+	pathKeyGroup.Use(llm.ProjectAPIKeyPathAuthMiddleware())
+	setProjectContext := func(c *gin.Context) {
 		projectFromGin(c)
 		c.Next()
-	})
+	}
+	group.Use(setProjectContext)
+	pathKeyGroup.Use(setProjectContext)
+	handler := gin.WrapH(httpServer)
 	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
-		group.Handle(method, "", gin.WrapH(httpServer))
-		group.Handle(method, "/*path", gin.WrapH(httpServer))
+		group.Handle(method, "", handler)
+		group.Handle(method, "/*path", handler)
+		pathKeyGroup.Handle(method, "", handler)
 	}
 }
 
