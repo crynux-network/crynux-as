@@ -71,7 +71,7 @@ These resources split **which model to use** from **how to write TaskArgs**. Rea
 | `crynux://guides/vram-models` | Which Chat, Image, and Video model and quant to use on 24 / 32 / 80 / 96 GB GPUs |
 | `crynux://guides/task-args/llm` | LLM field reference (schema link, defaults, AS create rules) and complete example TaskArgs JSON for each VRAM-tier LLM model |
 | `crynux://guides/task-args/image` | Image field reference and complete example TaskArgs JSON for each VRAM-tier Image model |
-| `crynux://guides/task-args/video` | Video field reference (media modes, `task_config`, `components`, quant) and complete example TaskArgs JSON per VRAM tier |
+| `crynux://guides/task-args/video` | Video field reference (media modes, `task_config`, `components`, quant, model-specific requirements) and complete example TaskArgs JSON per VRAM tier |
 | `crynux://guides/cost-level` | Cost Level modes, hints, create-time Credits estimate |
 
 Typical order: in `vram-models`, choose a Chat, Image, or Video model for your GPU class → open the matching task-args guide for the full JSON → set create `min_vram` from that model’s tier (or higher).

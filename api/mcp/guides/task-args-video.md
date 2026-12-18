@@ -8,7 +8,7 @@ Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main
 
 | Field | Notes |
 |-------|--------|
-| `version` | Runner TaskArgs version string (required). |
+| `version` | Required TaskArgs version string. |
 | `base_model` | `{ "name", "revision"? }` (required). |
 | `dtype` | On Crynux AS Raw create: must be concrete `float16`, `bfloat16`, or `float32`. Prefer the catalog row. |
 | `prompt` | Optional string. At least one of a non-empty `prompt` or conditioning media is required. |
@@ -21,7 +21,7 @@ Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main
 | `conditioning_scale` | Optional number in `[0, 2]`. |
 | `animate` | Optional object. Nested fields below. |
 | `task_config` | Object (schema default empty object). Nested fields below. |
-| `pipeline_args` | Optional object for model-family-specific kwargs not covered by `task_config`. Must not use reserved keys listed below. |
+| `pipeline_args` | Optional object for additional model settings. See the reserved keys below. |
 | `loras` | Optional list. Nested fields below. Prefer the catalog row. |
 | `components` | Optional map. Nested fields below. Prefer the catalog row. Changes the required model file set. |
 | `quantization_config` | Optional object or `null`. Nested fields below. Prefer the catalog row. Crynux AS accepts only `quant_method` `bitsandbytes` here; GGUF uses `components`. |
@@ -37,10 +37,10 @@ Wan 2.1 / 2.2 checkpoints produce a video-only `mp4` (no generated soundtrack). 
 | `width` | Optional positive integer, maximum `4096`. For Crynux AS fee: when omitted, AS uses the decoded width of the first conditioning image (`image`, then `last_image`, then `keyframes[0].image`, then the first `references` entry with `type` `image`); with no conditioning image, AS uses `832`. A conditioning image used for dimensions must be a base64 image data URL. |
 | `height` | Optional positive integer, maximum `4096`. Same AS fill order as `width`; default without an image is `480`. |
 | `num_frames` | Optional positive integer, maximum `1025`. Schema / AS fee default when omitted: `81`. `0` fails create. |
-| `fps` | Optional number in `(0, 120]`. Not used in AS fee. When omitted, the runner uses the pipeline default. |
+| `fps` | Optional number in `(0, 120]`. Defaults to the model’s default frame rate. Does not affect the AS fee. |
 | `steps` | Optional positive integer, maximum `100`. Schema / AS fee default when omitted: `30`. `0` fails create. |
 | `seed` | Integer in `[0, 2147483647]`. Optional: when omitted, AS writes a random value in that range before persist. When present (including `0`), AS keeps it unchanged. |
-| `guidance_scale` | Optional number `>= 0`, or `null`. When omitted or `null`, the runner uses the pipeline default / guider. Model-specific secondary guidance belongs in `pipeline_args` (for example `guidance_scale_2`), not here. Not used in AS fee. |
+| `guidance_scale` | Optional number `>= 0` or `null`. Omit or use `null` for the model default. For models with a second guidance setting, use `pipeline_args.guidance_scale_2`. Does not affect the AS fee. |
 
 AS fee units: `width * height * num_frames * steps`.
 
@@ -58,7 +58,7 @@ When `mode` is `"replace"`, `mask_video` is also required on the top-level TaskA
 
 ### `pipeline_args`
 
-Optional JSON object for checkpoint-specific generation kwargs (dual-expert guidance, audio guidance, and similar). Must not contain reserved keys that already have first-class TaskArgs fields, including: `prompt`, `negative_prompt`, `image`, `last_image`, `video`, `mask_video`, `width`, `height`, `num_frames`, `fps`, `num_inference_steps`, `guidance_scale`, `true_cfg_scale`, `strength`, `conditioning_scale`, `generator`, and the other keys reserved in the video schema / runner.
+Use this optional object for extra settings supported by the selected model, such as `guidance_scale_2`. Keep the standard fields above in their documented locations. Reserved keys include `prompt`, `negative_prompt`, `image`, `last_image`, `video`, `mask_video`, `width`, `height`, `num_frames`, `fps`, `num_inference_steps`, `guidance_scale`, `true_cfg_scale`, `strength`, `conditioning_scale` and `generator`.
 
 ### `loras`
 
@@ -76,7 +76,7 @@ LoRA entries are **not** part of the required model file set and do **not** caus
 
 ### `components`
 
-Omit the field or use `{}` for no overrides. Otherwise a map from **pipeline component name** (must exist in the base repo `model_index.json` or `modular_model_index.json`) to a source object. Each entry replaces that component; overridden weights are **not** loaded from `base_model`.
+Omit `components` or use `{}` to keep the base model’s weights. To replace a component, map its name to a source object. Use the names from the selected `list_models` row or the base repository’s `model_index.json` or `modular_model_index.json`.
 
 | Field | Handling |
 |-------|----------|
@@ -91,7 +91,7 @@ Omit the field or use `{}` for no overrides. Otherwise a map from **pipeline com
 |---------------------|----------|
 | `filename` | Required. Exact GGUF file name inside `repo`. |
 
-Current GGUF coverage includes `transformer`, and on dual-expert / ref pipelines also `transformer_2` and `transformer_ref` when those names exist in the index. GGUF is a **component replacement**, not `quantization_config`. Set `quantization_config` to `null` (or omit) when only using GGUF, unless you also BitsAndBytes-quantize a **different** unquantized component. The same component must not receive two quantization methods.
+For GGUF, set `components` using the model’s supported names, such as `transformer`, `transformer_2` or `transformer_ref`. Omit `quantization_config` or set it to `null` unless you also want BitsAndBytes for a different, unquantized component. Use only one quantization method per component.
 
 **`format: "diffusers"`**
 
@@ -103,11 +103,11 @@ Current GGUF coverage includes `transformer`, and on dual-expert / ref pipelines
 
 ### `quantization_config`
 
-Task-time dynamic quantization for Diffusers/Transformers components.
+Use `quantization_config` to quantize selected model components for this task.
 
 | Value | Handling |
 |-------|----------|
-| omit / `null` | No task-time quantization. Use for plain float pipelines, GGUF-only via `components`, or pipelines that already embed quantization — do not duplicate embedded backends here. |
+| omit / `null` | Keep the supplied weights as they are. Use this for floating-point models, GGUF-only configurations and models already quantized by the publisher. |
 | object | Crynux AS requires `quant_method` = `bitsandbytes` for Video tasks. Any other method (including `gguf` here) fails create with HTTP 400. |
 
 Object fields (all required when the object is present):
@@ -115,7 +115,7 @@ Object fields (all required when the object is present):
 | Field | Handling |
 |-------|----------|
 | `quant_method` | Must be `"bitsandbytes"` on Crynux AS Video create. |
-| `components_to_quantize` | Non-empty array of unique component names from the pipeline index. Coverage includes `transformer`, pairs such as `transformer` + `text_encoder`, and dual-expert sets such as `transformer` + `transformer_2` when those names exist. One config applies the same `quant_kwargs` to every listed name. |
+| `components_to_quantize` | Non-empty array of unique component names supported by the selected model. Coverage includes `transformer`, pairs such as `transformer` + `text_encoder`, and dual-expert sets such as `transformer` + `transformer_2` when those names exist. One config applies the same `quant_kwargs` to every listed name. |
 | `quant_kwargs` | Object. Only the keys below are allowed; unknown keys fail AS create. Must set **exactly one** of `load_in_4bit: true` or `load_in_8bit: true`. |
 
 #### BitsAndBytes 4-bit (`load_in_4bit: true`)
@@ -125,7 +125,7 @@ Object fields (all required when the object is present):
 | `load_in_4bit` | `true` (required for this mode). |
 | `load_in_8bit` | Must be absent or `false`. |
 | `bnb_4bit_quant_type` | Optional. Allowed: `nf4`, `fp4`. |
-| `bnb_4bit_compute_dtype` | Optional. Allowed: `float16`, `bfloat16`, `float32`. When omitted, the runner uses the task's concrete `dtype`. |
+| `bnb_4bit_compute_dtype` | Optional. Allowed: `float16`, `bfloat16`, `float32`. When omitted, the task's `dtype` applies. |
 | `bnb_4bit_use_double_quant` | Optional boolean. |
 | `bnb_4bit_quant_storage` | Optional. Allowed: `float16`, `bfloat16`, `float32`, `float64`, `int8`, `uint8`. |
 | `llm_int8_*` | If present, still subject to the shared key allowlist / false-only rules below. |
@@ -142,6 +142,72 @@ Object fields (all required when the object is present):
 | `llm_int8_has_fp16_weight` | Optional; must be `false` if present. |
 
 `quantization_config` does **not** change the required download file set by itself. It does change run-config identity. Prefer copying the full `list_models` row.
+
+## Model-specific requirements
+
+Find the selected `base_model.name` and the inputs you want to use. The last two columns give example `task_config` values for a clip of about five seconds.
+
+| `base_model.name` | Inputs | `num_frames` | `fps` |
+|---|---|---:|---:|
+| `MiniMaxAI/MiniMax-H3` | Text alone, `image`, `image` + `last_image`, or `references` | 124 | 24 |
+| `Wan-AI/Wan2.2-TI2V-5B-Diffusers` | Text with optional `image` | 121 | 24 |
+| `Wan-AI/Wan2.2-T2V-A14B-Diffusers` | Text only | 81 | 16 |
+| `Wan-AI/Wan2.2-I2V-A14B-Diffusers` | `image` with optional `last_image` | 81 | 16 |
+| `Wan-AI/Wan2.1-FLF2V-14B-720P-Diffusers` | `image` + `last_image` | 81 | 16 |
+
+### Frame count and playback time
+
+Playback time in seconds is approximately `num_frames / fps`. Choose a supported frame count for the requested length. The task can fail if the model rounds the count to a different value.
+
+| Model | Frame count (`n` is a nonnegative integer) | Examples |
+|---|---|---|
+| MiniMax-H3 and Pika H3 Flex | `num_frames % 17 == 5` and 5–15 seconds at native 24 FPS | 124, 141, 158, 175, 192, 209, 226, 243, 260, 277, 294, 311, 328, 345 |
+| Wan models listed above, standard CogVideoX and HunyuanVideo | `4n + 1` | 49, 81, 121 |
+| Mochi | `6n + 1` | 19, 49, 85 |
+| LTX and LTX2 | `8n + 1` | 49, 81, 97, 121 |
+
+MiniMax-H3 requires an explicit frame count because the default of 81 is too short. At 24 FPS, 120 frames give exactly five seconds but violate the frame-count rule. Use 124 frames for about 5.17 seconds. Changing `fps` does not change the 5–15 second check at 24 FPS. For the listed Wan models, 81 frames at 16 FPS gives about 5.06 seconds and 121 at 24 FPS gives about 5.04 seconds.
+
+These counts assume the standard model configuration. For custom variants, Echo and PAN 2, use the frame counts documented for the selected model. For Wan or CogVideoX video-to-video tasks, match the source clip’s frame count. On Sana Video and Latte, `num_frames` alone does not control output length.
+
+### Resolution
+
+When you set `width` and `height`, each must be a multiple of the indicated value and match the final video. Individual model versions can require a larger multiple.
+
+| Multiple | Model examples |
+|---|---|
+| 8 | Allegro, AnimateDiff (including PAG and ControlNet), CogVideoX, ConsisID, Latte, Mochi, Stable Video Diffusion |
+| 16 | AnyFlow / FAR, ChronoEdit, Cosmos Text/Video-to-World, Cosmos2 Video-to-World, Cosmos 2.5 Predict / Transfer, EasyAnimate, Helios / Pyramid, HunyuanVideo including Framepack and Skyreels I2V, Kandinsky 5 T2V / I2V, LucyEdit, SkyReels V2, classic Wan T2V / I2V / V2V / Animate |
+| 32 | Released MiniMax-H3 and Pika H3 Flex, classic LTX / LTX2 generation and conditioning, Sana Video T2V / I2V |
+| Varies by model version | Wan VACE, PAN 2, Motif Video, Echo, Cosmos 3 and Kandinsky 6. Use a resolution supported by the selected model. |
+
+For MiniMax-H3, Pika H3 Flex and HunyuanVideo 1.5 text-to-video, supply both dimensions or omit both. For HunyuanVideo 1.5 image-to-video, omit both so the input image determines the size. The Wan examples below use 832 × 480 or 480 × 832.
+
+### Other input constraints
+
+Use `pipeline_args` for extra settings supported by your model, such as `sampling_type`. Only use `negative_prompt` with models that support negative prompts and have guidance enabled.
+
+| Model or task | Input constraints |
+|---|---|
+| MiniMax-H3 | Use 24 FPS and omit `negative_prompt` and `task_config.guidance_scale`. |
+| MiniMax-H3 references | Up to 9 images, 3 videos and 3 audio clips, with at most 12 items total. Include at least one image or video. Reference image aspect ratios must be between 1:4 and 4:1. The MiniMax-H3 `references` format is unavailable for Pika H3 Flex. |
+| Wan T2V / I2V / VACE and LucyEdit | Set `guidance_scale_2` only for models with a second guidance setting, such as the Wan A14B examples below. LucyEdit requires `video`. |
+| Wan VACE | `mask_video` and `video` must have the same frame count. Use only images in `references`. |
+| Wan Animate | Supply `image` and nonempty `animate.pose_video` and `animate.face_video`. `animate.prev_segment_conditioning_frames` must be 1 or 5. `num_frames` controls segment length. |
+| Wan Animate 2 | Supply `video` for motion and `image` for appearance. Both must resolve to the same dimensions. |
+| Helios / Helios Pyramid, Cosmos Video-to-World | `image` and `video` are mutually exclusive. Cosmos Video-to-World requires one. |
+| Cosmos 2.5 | Predict with video accepts 1 or 2 `num_latent_conditional_frames`, requiring at least 1 or 5 source frames respectively. Transfer requires `conditional_frame_timestep` in [0, 1]. |
+| Cosmos 3 distilled | Set `task_config.steps` to the exact step count specified by the model. Omitting it selects 30 steps. |
+| Kandinsky S2V | Supply `image` and mono speech at 16 kHz via `audio`. Set both dimensions to multiples of 16 or omit both. Use at least 2 steps for the non-distilled model. Output follows the speech length. |
+| Echo | Custom `sigmas` must be non-increasing with at least two entries and a final zero. |
+| HunyuanVideo Framepack | `sampling_type` must be `vanilla` or `inverted_anti_drifting`. |
+| Kandinsky 5 T2V / I2V | `max_sequence_length` cannot exceed 1024. |
+| LTX2 | For `references`, use images or videos only. Positive `stg_scale` or `audio_stg_scale` requires nonempty `spatio_temporal_guidance_blocks` on models supporting STG. |
+| SkyReels V2 Diffusion Forcing | When `num_frames` exceeds `base_num_frames`, set `overlap_history`. Long runs also check a configuration-dependent minimum `ar_step`. |
+| AnyFlow FAR | Source video must have `4n + 1` frames. |
+| Sana WM | Supply `image`, `prompt`, `intrinsics` and exactly one of `action` or `c2w`. Omit `width` and `height`. |
+| Kandinsky 6 TI2VA | Supply `image` only with a model that supports image input. Enable `sample_audio` only if the selected model includes audio generation. |
+| Stable Video Diffusion | Supply `image` and omit `prompt`. |
 
 ## Examples by VRAM tier and mode
 
@@ -422,7 +488,7 @@ Same checkpoint as I2V-A14B; add `last_image`. On 32 GB you may also keep the 24
 
 ### >70 GB — T2V — `MiniMaxAI/MiniMax-H3` BitsAndBytes NF4
 
-With audio. Create with `min_vram` greater than `70` (use `71`). Omit `negative_prompt` and `guidance_scale` (guidance-distilled; non-empty `negative_prompt` is rejected). `width` and `height` MUST be multiples of `32`. `num_frames` MUST satisfy `num_frames % 17 == 5` and `5s <= num_frames / 24 <= 15s` (for example `124` ≈ 5.17s). Use `fps` `24`. Put spoken lines in `<d>[English] ...</d>`; keep them short enough for the clip; describe visuals, room tone / SFX, and music in the same prompt (for example `integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`).
+With audio. Create with `min_vram` greater than `70` (use `71`). See [Model-specific requirements](#model-specific-requirements) for H3 settings. Put spoken lines in `<d>[English] ...</d>`; keep them short enough for the clip; describe visuals, room tone / SFX, and music in the same prompt (for example `integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`).
 
 ```json
 {
@@ -551,4 +617,4 @@ Same H3 constraints and create `min_vram` greater than `70` (use `71`) as the T2
 }
 ```
 
-More runner examples: https://github.com/crynux-network/stable-diffusion-task/tree/main/examples
+More examples: https://github.com/crynux-network/stable-diffusion-task/tree/main/examples
