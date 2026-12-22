@@ -470,22 +470,25 @@ func FailTaskJob(ctx context.Context, db *gorm.DB, jobID uint, errorMessage stri
 	return GetTaskJobByID(ctx, db, jobID)
 }
 
-func ListUnfinishedTaskJobs(ctx context.Context, db *gorm.DB, limit int) ([]models.TaskJob, error) {
-	if limit <= 0 {
-		limit = 100
-	}
+func taskJobUpperID(ctx context.Context, db *gorm.DB) (uint, error) {
+	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var id uint
+	err := db.WithContext(dbCtx).Model(&models.TaskJob{}).Select("COALESCE(MAX(id), 0)").Scan(&id).Error
+	return id, err
+}
+
+func listUnfinishedTaskJobs(ctx context.Context, db *gorm.DB, afterID, upperID uint) ([]models.TaskJob, error) {
 	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	var jobs []models.TaskJob
 	err := db.WithContext(dbCtx).
-		Where("execution_source = ? AND status IN ?", models.ExecutionSourceCrynux, []models.TaskJobStatus{
-			models.TaskJobStatusPendingSubmit,
-			models.TaskJobStatusSubmitted,
-			models.TaskJobStatusInProgress,
-		}).
-		Order("created_at ASC").
-		Limit(limit).
+		Where("execution_source = ? AND status IN ?", models.ExecutionSourceCrynux, nonTerminalTaskJobStatuses()).
+		Where("id > ? AND id <= ?", afterID, upperID).
+		Order("id ASC").
+		Limit(taskJobBatchLimit).
 		Find(&jobs).Error
 	if err != nil {
 		return nil, err
