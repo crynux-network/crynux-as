@@ -73,17 +73,38 @@ func RecoverIncompleteJobs(ctx context.Context, db *gorm.DB) error {
 }
 
 func advanceTaskJobs(ctx context.Context, db *gorm.DB) error {
-	jobs, err := ListUnfinishedTaskJobs(ctx, db, taskJobBatchLimit)
+	upperID, err := taskJobUpperID(ctx, db)
 	if err != nil {
 		return err
 	}
-	if len(jobs) == 0 {
-		return nil
-	}
-
 	cfg := config.GetConfig()
 	client := bridge.NewRawTaskClient(cfg.Bridge.BaseURL, cfg.Bridge.APIKey)
 
+	// Bound this tick even if jobs keep arriving while earlier pages are processed.
+	var pageErr error
+	for afterID := uint(0); afterID < upperID; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		jobs, err := listUnfinishedTaskJobs(ctx, db, afterID, upperID)
+		if err != nil {
+			return errors.Join(pageErr, err)
+		}
+		if len(jobs) == 0 {
+			break
+		}
+		afterID = jobs[len(jobs)-1].ID
+		if err := advanceTaskJobPage(ctx, db, client, cfg, jobs); err != nil {
+			pageErr = errors.Join(pageErr, fmt.Errorf("advance jobs through %d: %w", afterID, err))
+		}
+		if len(jobs) < taskJobBatchLimit {
+			break
+		}
+	}
+	return pageErr
+}
+
+func advanceTaskJobPage(ctx context.Context, db *gorm.DB, client *bridge.RawTaskClient, cfg *config.AppConfig, jobs []models.TaskJob) error {
 	pending := make([]*models.TaskJob, 0)
 	inFlight := make([]*models.TaskJob, 0)
 	for i := range jobs {

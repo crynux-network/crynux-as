@@ -231,7 +231,9 @@ A synchronous wait MUST use the following HTTP hold duration:
 
 That hold duration controls only when AS stops holding the client HTTP response. It MUST NOT set Relay queue wait, Relay execution timeout, or cancel the persisted job. Client disconnect during a synchronous wait MUST NOT cancel the persisted job or settlement.
 
-The worker MUST keep one loop. Each tick MUST load a bounded batch of unfinished jobs (`pending_submit`, `submitted`, `in_progress`), advance every job in that batch by at most one step, sleep a fixed interval, and start the next tick. The worker MUST NOT wait inside one job until that job reaches a terminal Bridge status while other unfinished jobs remain unprocessed.
+The worker MUST keep one loop. At the start of each tick it MUST capture the maximum `task_jobs.id`. It MUST scan unfinished Crynux jobs (`pending_submit`, `submitted`, `in_progress`) up to that ID in ascending ID order, reading at most 100 jobs per page. Each page MUST start strictly after the last ID of the previous page, even if earlier jobs remain unfinished or leave the scan. Higher IDs MUST wait for the next tick.
+
+The worker MUST advance each job by at most one step per tick. A Bridge request failure on one page MUST NOT prevent processing later pages. The worker MUST NOT wait for an individual Bridge task to reach terminal status. It MUST sleep a fixed interval between ticks, never between pages.
 
 A `pending_submit` job whose age since `created_at` is greater than or equal to `llm.job_submit_timeout` seconds MUST be marked `failed` with a failed call record. The worker MUST NOT submit that job to Bridge after the timeout.
 
