@@ -86,13 +86,13 @@ func newProjectMCPServer() *mcpserver.MCPServer {
 		mcp.WithString("task_args", mcp.Required(), mcp.Description("TaskArgs JSON string for the selected task_type.")),
 		mcp.WithNumber("task_type", mcp.Required(), mcp.Description("0 Image, 1 LLM, or 3 Video.")),
 		mcp.WithNumber("min_vram", mcp.Description("Optional minimum VRAM in GB.")),
-		mcp.WithNumber("queue_timeout", mcp.Description("Optional queue timeout in seconds.")),
+		mcp.WithNumber("queue_timeout", mcp.Description("Optional positive integer seconds to wait for a node. Pair with project Cost Level based on budget and urgency. Omit for the Relay default.")),
 	), handleCreateTask)
 
 	s.AddTool(mcp.NewTool(
 		"batch_create_tasks",
 		mcp.WithDescription(createTaskGuideHint+"Create 1 to 100 Raw Tasks in one call. Same task fields as create_task per item. Items may return model_not_ready with client_task_id while the task keeps running."),
-		mcp.WithString("tasks_json", mcp.Required(), mcp.Description("JSON array of create task objects with task_args, task_type, and optional min_vram and queue_timeout.")),
+		mcp.WithString("tasks_json", mcp.Required(), mcp.Description("JSON array of create task objects with task_args, task_type, and optional min_vram and queue_timeout. Pair each queue_timeout (positive integer seconds) with the project Cost Level based on budget and urgency.")),
 	), handleBatchCreateTasks)
 
 	s.AddTool(mcp.NewTool(

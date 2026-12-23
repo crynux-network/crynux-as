@@ -11,7 +11,7 @@ With Crynux AS you can use open-source models from Hugging Face to:
 ## Workflow
 
 1. Choose a model and full run config. Call the `list_models` tool, prefer a returned row with `on_disk_node_count >= 1`, and copy that row's fields into TaskArgs as one set.
-2. Call `create_task` or `batch_create_tasks` (`task_type`: `0` Image, `1` LLM, `3` Video).
+2. Check the user's budget and willingness to wait against the project Cost Level (see `crynux://guides/cost-level`). Call `create_task` or `batch_create_tasks` (`task_type`: `0` Image, `1` LLM, `3` Video). Pass optional `queue_timeout` as a positive integer in seconds alongside `task_type` in `create_task` or in each object inside `tasks_json` for a batch. Keep it outside `task_args`. Omit it to use the Relay default.
 3. Poll with `get_task` or `batch_get_task_status` until `status` is `success` or `failed`.
 4. On success:
    - LLM: call the `get_task_llm` tool
@@ -28,7 +28,7 @@ Image and video results come back as download links in the conversation. To save
 - **Unsupported Image field for the chosen model:** Sending a non-empty `negative_prompt` or a `strength` value on a base model that does not support that field fails create with HTTP 400. Read `crynux://guides/task-args/image` (**Unsupported fields by model**), omit the forbidden field, and create again.
 - **Credits / Cost Level rejection:** Create fails (insufficient Credits, estimate over Max Credits, or fee below admission). Check Credits; for Cost Level read `crynux://guides/cost-level` and use `get_cost_level_hints` / `get_cost_level`. Propose Cost Level changes; call `set_cost_level` only when the user explicitly authorizes it.
 - **`failed` with `error_message`:** read the message and act on it. The message may be a concrete TaskArgs failure explanation from the network (for example that the selected model does not support `negative_prompt` or `strength`); fix TaskArgs or model config and create again. Other Crynux Network job values:
-  - `timeout` — queue wait ended before a ready run could start, or execution timed out after start (propose a higher Cost Level, pick a catalog row that is already ready, and/or set a larger `queue_timeout` on a **new** create; call `set_cost_level` only with explicit user authorization)
+  - `timeout` — distinguish a queue timeout from an execution timeout when the error details allow it. For a queue timeout, consider a ready model, a longer `queue_timeout` on a new task, or a higher Cost Level with explicit authorization. Extending the queue wait cannot fix an execution timeout.
   - `result_upload_timeout` — result upload timed out after validation; create again
   - `group_timeout` — validation group timed out; create again
   - `incorrect_result` / `error_reported` — execution or validation failed without a concrete protocol message; change TaskArgs or model config and create again

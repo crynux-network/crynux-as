@@ -13,6 +13,17 @@ Do **not** call `set_cost_level` on your own. Without explicit user authorizatio
 
 MCP cannot set `task_fee` on create. AS always computes the fee from Cost Level. `queue_timeout` only caps how long a task may wait in the queue; it does not raise Cost Level.
 
+## Flexible pricing: choosing a queue wait
+
+Match the project's Cost Level to the user's budget and set `queue_timeout` per task to reflect how long the user can wait for a node. Check `get_cost_level` and `get_cost_level_hints` before proposing a change. Use `set_cost_level` only with explicit authorization. Changes affect subsequent tasks across the project.
+
+- **Flexible schedule:** For an overnight batch, consider a lower Static priority or Auto position and a longer wait, such as `43200` seconds (12 hours). This gives lower-priced tasks time to start when demand falls.
+- **Urgent start:** If the user can wait only five minutes for a node, consider a higher priority within budget and `queue_timeout` of `300` seconds. A higher priority improves queue position without guaranteeing a start.
+
+These examples assume the wait fits the Relay limit. Omit `queue_timeout` to use the Relay default. A longer wait alone changes neither the fee nor the priority. The timer runs only while queued. Once a node starts, separate execution deadlines apply.
+
+Use `estimate_task_credits` to check the current price without passing `queue_timeout`. Apply the wait when creating the task. Recheck the estimate after an authorized Cost Level change.
+
 ## Stored fields
 
 | Field | Meaning |
