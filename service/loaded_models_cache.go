@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -71,6 +73,9 @@ func newLoadedModelsCache() *loadedModelsCache {
 		catalogModels: map[string]LoadedLLMModel{},
 	}
 }
+
+// One immutable type index per full Relay snapshot, including rows hidden from the catalog.
+var loadedModelTypes atomic.Pointer[map[string][]string]
 
 var llmModelsCache = newLoadedModelsCache()
 
@@ -318,6 +323,7 @@ func RefreshLoadedModels(ctx context.Context) error {
 		loadedModelTypeSD:    {},
 		loadedModelTypeVideo: {},
 	}
+	types := make(map[string][]string)
 	for _, loadedModel := range loadedModels {
 		snapshot, ok := snapshots[loadedModel.ModelType]
 		if !ok {
@@ -337,12 +343,16 @@ func RefreshLoadedModels(ctx context.Context) error {
 			continue
 		}
 		snapshot[entry.ModelCacheHash] = entry
+		if !slices.Contains(types[entry.ModelID], loadedModel.ModelType) {
+			types[entry.ModelID] = append(types[entry.ModelID], loadedModel.ModelType)
+		}
 	}
 
 	minOnDiskNodeCount := config.GetConfig().LLM.MinCatalogOnDiskNodeCount
 	llmCatalog := llmModelsCache.replace(snapshots[loadedModelTypeLLM], minOnDiskNodeCount)
 	sdCatalog := sdModelsCache.replace(snapshots[loadedModelTypeSD], minOnDiskNodeCount)
 	videoCatalog := videoModelsCache.replace(snapshots[loadedModelTypeVideo], minOnDiskNodeCount)
+	loadedModelTypes.Store(&types)
 
 	log.Infof(
 		"loaded models cache refreshed: %d LLM models (%d catalog), %d image models (%d catalog), %d video models (%d catalog)",

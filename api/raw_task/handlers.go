@@ -444,6 +444,11 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	if err := service.ValidateTaskModel(ctx, rawTaskModelKind(taskType), model); err != nil {
 		return nil, err
 	}
+	if taskType == models.TaskTypeVideo {
+		if err := validateVideoMode(model, taskArgs, config.GetConfig().ModelCapabilities[model].GenerationModes); err != nil {
+			return nil, fmt.Errorf("invalid task_args: %w", err)
+		}
+	}
 	minVram := request.MinVram
 	if minVram != nil && *minVram == 0 {
 		return nil, errors.New("min_vram must be a positive integer")

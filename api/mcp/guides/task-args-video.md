@@ -2,7 +2,7 @@
 
 Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main/schema/video-task.json
 
-`task_type` for create tools is `3`. Prefer copying `dtype`, `quantization_config`, `components`, and `loras` from one `list_models` video row together with `base_model.name`.
+`task_type` for create tools is `3`. Check the catalog row’s `generation_modes` before selecting inputs. An empty array means unspecified support. Never send this list as a TaskArgs field. Prefer copying `dtype`, `quantization_config`, `components`, and `loras` from one `list_models` video row together with `base_model.name`.
 
 ## Fields
 

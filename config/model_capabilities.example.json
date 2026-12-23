@@ -1,0 +1,7 @@
+{
+  "models": [
+    {"id": "example/language-model", "type": "llm"},
+    {"id": "example/image-model", "type": "sd"},
+    {"id": "wan-ai/wan2.2-ti2v-5b-diffusers", "type": "video", "generation_modes": ["t2v", "i2v"]}
+  ]
+}

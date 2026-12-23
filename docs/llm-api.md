@@ -357,8 +357,8 @@ Chat Completions, Completions, and Responses create requests MUST route and vali
 2. On a Provider match, AS MUST select that Service Provider and route Chat Completions or Responses through its adapter. A Provider model on Completions MUST return HTTP 400. AS MUST NOT lowercase, prefix, alias, or query Hugging Face for that model.
 3. Without a Provider match, AS MUST normalize the value with Hugging Face repository lowercasing (`NormalizeModelID`).
 4. A Crynux model MUST be a Hugging Face model ID. Absolute URLs and any value containing `://` MUST be rejected with HTTP 400. Values with whitespace or characters outside the Hugging Face repo-id pattern MUST be rejected with HTTP 400.
-5. When any row for the normalized Crynux model is present in the full LLM loaded-models cache, AS MUST skip the Hub lookup.
-6. When the Crynux model is absent from that cache, AS MUST query Hugging Face Hub `GET {huggingface.api_base_url}/api/models/{model}`. A missing model MUST return HTTP 400. Hub timeouts and HTTP 5xx MUST return HTTP 500 and MUST NOT reserve Credits or create a job.
+5. Crynux requests MUST apply the [Raw Task model type rules](raw-task-api.md#task-creation) with `llm` for text and `sd` for images. Any full loaded-models row matching both ID and type skips the Hub lookup. A known type mismatch MUST return HTTP 400 before Credits reservation.
+6. When all loaded-models caches miss and the configured type matches or is absent, AS MUST query Hugging Face Hub `GET {huggingface.api_base_url}/api/models/{model}`. A missing model MUST return HTTP 400. Hub timeouts and HTTP 5xx MUST return HTTP 500 and MUST NOT reserve Credits or create a job.
 
 The catalog snapshot used by `GET /models` MUST NOT be used as a create-time allowlist.
 

@@ -33,8 +33,9 @@ type ModelsCatalogImageItem struct {
 // ModelsCatalogVideoItem is one public video catalog row.
 type ModelsCatalogVideoItem struct {
 	ModelsCatalogChatItem
-	Components map[string]any `json:"components"`
-	Loras      []any          `json:"loras"`
+	Components      map[string]any `json:"components"`
+	Loras           []any          `json:"loras"`
+	GenerationModes []string       `json:"generation_modes"`
 }
 
 type modelsCatalogSnapshot struct {
@@ -80,6 +81,7 @@ func newCrynuxVideoCatalogItem(model LoadedLLMModel) ModelsCatalogVideoItem {
 		ModelsCatalogChatItem: newCrynuxChatCatalogItem(model),
 		Components:            model.Components,
 		Loras:                 model.Loras,
+		GenerationModes:       append([]string{}, config.GetConfig().ModelCapabilities[model.ModelID].GenerationModes...),
 	}
 }
 

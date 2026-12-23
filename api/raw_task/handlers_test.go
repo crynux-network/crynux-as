@@ -1009,3 +1009,18 @@ func TestEstimateForProjectRejectsMaxCreditsExceeded(t *testing.T) {
 		t.Fatalf("jobs=%d, want 0", jobs)
 	}
 }
+
+func TestRejectVideoAsLLMBeforeEstimateAndCreate(t *testing.T) {
+	setupRawPrepareEnv(t, []map[string]any{testVideoLoadedRow("org/video", "float16", 32, 1)})
+	kind := models.TaskTypeLLM
+	req := CreateTaskRequest{TaskType: &kind, TaskArgs: `{"version":"3.7.0","model":"Org/Video","messages":[{"role":"user","content":"hi"}]}`}
+	ctx := context.Background()
+	p := testRawImageProject()
+	if _, err := EstimateForProject(ctx, p, req); !errors.Is(err, service.ErrInvalidBaseModel) {
+		t.Fatalf("estimate: %v", err)
+	}
+	out, err := CreateForProject(ctx, p, req)
+	if err != nil || out.HTTPStatusHint != http.StatusBadRequest || out.ClientTaskID != 0 || !strings.Contains(out.ErrorMessage, "supports video, requested llm") {
+		t.Fatalf("create: %+v, %v", out, err)
+	}
+}

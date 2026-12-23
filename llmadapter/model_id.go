@@ -1,13 +1,9 @@
 package llmadapter
 
 import (
-	"regexp"
+	"crynux_as/internal/modelid"
 	"strings"
 	"unicode"
-)
-
-var huggingFaceModelIDPattern = regexp.MustCompile(
-	`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$`,
 )
 
 // NormalizeModelName lowercases a Hugging Face model repository name so that
@@ -43,7 +39,7 @@ func ValidateHuggingFaceModelID(model string) error {
 			return newValidationError("model", "must be a Hugging Face model id")
 		}
 	}
-	if !huggingFaceModelIDPattern.MatchString(normalized) {
+	if !modelid.Valid(normalized) {
 		return newValidationError("model", "must be a Hugging Face model id")
 	}
 	return nil

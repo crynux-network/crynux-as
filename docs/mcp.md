@@ -51,7 +51,7 @@ Remote MCP MUST provide:
 
 | Tool | Behavior |
 |------|----------|
-| `list_models` | List models. Optional catalog filter: chat, image, video, or merged. |
+| `list_models` | List models. Optional catalog filter: chat, image, video, or merged. Video rows include the same generation_modes as the Raw Task catalog. An empty array means undeclared support. |
 | `create_task` | Create one Raw Task (`task_type` `0`, `1`, or `3`). |
 | `batch_create_tasks` | Batch create (1–100 items). |
 | `estimate_task_credits` | Dry-run create-time Credits and fee for one Raw Task under the current Cost Level. |

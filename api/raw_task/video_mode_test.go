@@ -1,0 +1,82 @@
+package raw_task
+
+import (
+	"context"
+	"crynux_as/config"
+	"crynux_as/models"
+	"math/big"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestVideoInputMode(t *testing.T) {
+	for _, tc := range []struct{ args, mode string }{
+		{`{"prompt":"x","image":null,"keyframes":[],"references":[]}`, "t2v"},
+		{`{"image":"x"}`, "i2v"},
+		{`{"image":"x","last_image":"y"}`, "flf2v"},
+		{`{"keyframes":[{"image":"x","frame_index":0}]}`, "keyframes"},
+		{`{"image":"x","audio":"y"}`, "a2v"},
+		{`{"references":[{"type":"image","data":"x"}],"audio":"y"}`, "r2v"},
+		{`{"video":"x","mask_video":"y","image":"z"}`, "v2v"},
+		{`{"animate":{"mode":"replace","background_video":"x"},"video":"x","mask_video":"y"}`, "animate"},
+		{`{"image":"x","keyframes":[{"image":"x","frame_index":0}]}`, ""},
+		{`{"audio":"x","prompt":"x"}`, ""},
+		{`{"references":[{"type":"audio","data":"x"}]}`, ""},
+		{`{"animate":{"mode":"replace"},"mask_video":"y"}`, ""},
+		{`{"animate":{"mode":"replace","background_video":"x"}}`, ""},
+		{`{"mask_video":"x","prompt":"x"}`, ""},
+		{`{"prompt":" "}`, ""},
+	} {
+		got, err := videoInputMode(tc.args)
+		if got != tc.mode || (err != nil) != (tc.mode == "") {
+			t.Errorf("%s: got %q, %v", tc.args, got, err)
+		}
+	}
+}
+
+func TestVideoModeBeforeBilling(t *testing.T) {
+	db := setupRawCreateRejectDB(t)
+	setupRawPrepareEnv(t, []map[string]any{testVideoLoadedRow("org/video", "float16", 32, 2)})
+	config.GetConfig().ModelCapabilities = map[string]config.ModelCapability{"org/video": {Type: "video", GenerationModes: []string{"i2v"}}}
+	user := models.User{Address: "test-video"}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.CreditAccount{UserID: user.ID, Balance: models.BigInt{Int: *big.NewInt(1000000000)}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	p := testRawImageProject()
+	p.UserID = user.ID
+	if err := db.Create(p).Error; err != nil {
+		t.Fatal(err)
+	}
+	kind := models.TaskTypeVideo
+	req := CreateTaskRequest{TaskType: &kind, TaskArgs: `{"version":"3.8.0","base_model":{"name":"Org/Video"},"prompt":"test","task_config":{"width":832,"height":480,"steps":10,"num_frames":33}}`}
+	ctx := context.Background()
+	const mismatch = "does not support t2v"
+	if _, err := EstimateForProject(ctx, p, req); err == nil || !strings.Contains(err.Error(), mismatch) {
+		t.Fatalf("estimate: %v", err)
+	}
+	out, err := CreateForProject(ctx, p, req)
+	if err != nil || out.HTTPStatusHint != http.StatusBadRequest || !strings.Contains(out.ErrorMessage, mismatch) {
+		t.Fatalf("create: %+v, %v", out, err)
+	}
+	var count int64
+	if err := db.Model(&models.TaskJob{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("jobs: %d %v", count, err)
+	}
+	var account models.CreditAccount
+	if err := db.First(&account).Error; err != nil || account.Locked.Int.Sign() != 0 {
+		t.Fatalf("held: %+v %v", account, err)
+	}
+	good := req
+	good.TaskArgs = strings.Replace(req.TaskArgs, `"prompt"`, `"image":"data:image/png;base64,eA==","prompt"`, 1)
+	items, hadErr, err := BatchCreateForProject(ctx, p, []CreateTaskRequest{req, good})
+	if err != nil || !hadErr || len(items) != 2 || items[0].ClientTaskID != nil || !strings.Contains(items[0].Error, mismatch) || items[1].ClientTask == nil {
+		t.Fatalf("batch: %+v %v", items, err)
+	}
+	if err := db.Model(&models.TaskJob{}).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("jobs: %d %v", count, err)
+	}
+}

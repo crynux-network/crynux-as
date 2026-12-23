@@ -76,7 +76,7 @@ func newProjectMCPServer() *mcpserver.MCPServer {
 
 	s.AddTool(mcp.NewTool(
 		"list_models",
-		mcp.WithDescription("List Crynux AS models. catalog may be all, chat, image, or video. Prefer rows with on_disk_node_count >= 1 and copy one entire row's dtype/quantization_config/components/lora into TaskArgs."),
+		mcp.WithDescription("List Crynux AS models. catalog may be all, chat, image, or video. Prefer rows with on_disk_node_count >= 1. Copy execution fields from one row. For video, check generation_modes (empty means unspecified) and copy loras, not generation_modes, into TaskArgs."),
 		mcp.WithString("catalog", mcp.Description("Optional catalog filter: all, chat, image, or video. Default all.")),
 	), handleListModels)
 

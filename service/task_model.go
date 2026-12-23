@@ -6,6 +6,8 @@ import (
 	"crynux_as/llmadapter"
 	"crynux_as/service/huggingface"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,28 +45,29 @@ func SetHuggingFaceClientForTest(client *huggingface.Client) {
 	hfClient = client
 }
 
-// ValidateTaskModel checks that the model id is a Hugging Face repo id and that the
-// model is either already present in the loaded-models cache or exists on the Hub.
+// ValidateTaskModel checks the full Relay snapshot before configured types and Hub validation.
 func ValidateTaskModel(ctx context.Context, kind huggingface.ModelKind, modelID string) error {
 	modelID = llmadapter.NormalizeModelID(modelID)
 	if err := llmadapter.ValidateHuggingFaceModelID(modelID); err != nil {
 		return errors.Join(ErrInvalidBaseModel, err)
 	}
 	switch kind {
-	case huggingface.ModelKindLLM:
-		if _, ok := GetLoadedLLMModel(modelID); ok {
-			return nil
-		}
-	case huggingface.ModelKindSD:
-		if _, ok := GetLoadedSDModel(modelID); ok {
-			return nil
-		}
-	case huggingface.ModelKindVideo:
-		if _, ok := GetLoadedVideoModel(modelID); ok {
-			return nil
-		}
+	case huggingface.ModelKindLLM, huggingface.ModelKindSD, huggingface.ModelKindVideo:
 	default:
 		return ErrInvalidBaseModel
+	}
+	if snapshot := loadedModelTypes.Load(); snapshot != nil {
+		if types := (*snapshot)[modelID]; len(types) != 0 {
+			if slices.Contains(types, string(kind)) {
+				return nil
+			}
+			return fmt.Errorf("%w: %s supports %s, requested %s", ErrInvalidBaseModel, modelID, strings.Join(types, ", "), kind)
+		}
+	}
+	if cfg := config.GetConfig(); cfg != nil {
+		if capability, ok := cfg.ModelCapabilities[modelID]; ok && capability.Type != string(kind) {
+			return fmt.Errorf("%w: %s supports %s, requested %s", ErrInvalidBaseModel, modelID, capability.Type, kind)
+		}
 	}
 
 	client := getHuggingFaceClient()

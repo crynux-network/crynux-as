@@ -131,6 +131,9 @@ type AppConfig struct {
 		VideoInference              string `mapstructure:"video_inference"`
 	} `mapstructure:"task_schema"`
 
+	ModelCapabilitiesFile string                     `mapstructure:"model_capabilities_file"`
+	ModelCapabilities     map[string]ModelCapability `mapstructure:"-"`
+
 	TaskArgsRules TaskArgsRulesConfig `mapstructure:"task_args_rules"`
 
 	Provider ProviderConfig `mapstructure:"provider"`
