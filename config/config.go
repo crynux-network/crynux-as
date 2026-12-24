@@ -547,6 +547,13 @@ func checkMinTaskPriceCNXConfig() error {
 	return nil
 }
 
+func checkKeySuspensionThreshold(v *viper.Viper) error {
+	if threshold, ok := v.Get("provider.key_suspension_threshold").(int); !ok || threshold <= 0 {
+		return errors.New("provider.key_suspension_threshold must be a positive integer")
+	}
+	return nil
+}
+
 func checkProviderConfig(v *viper.Viper) error {
 	if !v.IsSet("provider") {
 		return errors.New("provider is not set")
@@ -572,6 +579,9 @@ func checkProviderConfig(v *viper.Viper) error {
 	}
 	if p.MaxAttemptsPerJob == 0 {
 		return errors.New("provider.max_attempts_per_job must be greater than 0")
+	}
+	if err := checkKeySuspensionThreshold(v); err != nil {
+		return err
 	}
 	if p.KeyCooldownSeconds == 0 {
 		return errors.New("provider.key_cooldown_seconds must be greater than 0")

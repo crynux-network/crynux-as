@@ -46,6 +46,7 @@ func keyItem(key models.SharedAPIKey) gin.H {
 		"id":                 key.PublicID,
 		"service_provider":   key.ServiceProvider,
 		"masked_suffix":      key.MaskedSuffix,
+		"suspended":          key.SuspendedAt != nil,
 		"owner_enabled":      key.OwnerEnabled,
 		"used_input_tokens":  key.UsedInputTokens,
 		"used_output_tokens": key.UsedOutputTokens,

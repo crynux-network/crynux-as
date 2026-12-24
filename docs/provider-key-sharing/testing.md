@@ -188,7 +188,10 @@ Each adapter MUST run against a local fake server and cover:
 * a qualifying failure updates the database count before another Key is selected;
 * Provider 5xx, network errors, and timeouts do not increment the count;
 * a successful call clears the count;
-* the third consecutive unavailable result resets the count and starts the configured cooldown;
+* each third consecutive unavailable result starts cooldown below the configured round threshold and suspends at the threshold;
+* success resets both counters before suspension and late failures during cooldown do not advance them;
+* suspended keys stay out of initial selection and retries across restarts until the owner disables and re-enables them;
+* a repeated enable or a late result from a previous generation cannot change a suspended or restored key's health;
 * a failed Key below the threshold remains eligible for a later job;
 * cooldown expiry restores scheduling eligibility without a background transition;
 * temporary cooldown remains catalog-visible;

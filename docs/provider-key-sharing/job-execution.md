@@ -93,11 +93,12 @@ For each candidate, the scheduler MUST find a Shared API Key that:
 * belongs to the job's Service Provider;
 * has `owner_enabled = true`;
 * is not deleted;
+* has `suspended_at IS NULL`;
 * has `cooldown_until IS NULL OR cooldown_until <= now`;
 * has `max_input_tokens IS NULL OR used_input_tokens < max_input_tokens`;
 * has `max_output_tokens IS NULL OR used_output_tokens < max_output_tokens`.
 
-The database query MUST exclude keys in cooldown and keys whose set token limits are exhausted. From the returned keys, the process-local key-slot manager MUST exclude keys with no available slot and keys already tried by the current job. The scheduler MUST select one remaining key uniformly at random. It MUST NOT persist fairness counters or last-assigned state.
+The database query MUST exclude suspended keys, keys in cooldown and keys whose set token limits are exhausted. From the returned keys, the process-local key-slot manager MUST exclude keys with no available slot and keys already tried by the current job. The scheduler MUST select one remaining key uniformly at random. It MUST NOT persist fairness counters or last-assigned state.
 
 The scheduler MUST claim each job at most once. Switching to another Key after a definitely unaccepted key-specific failure belongs to the Provider job goroutine, not to a second scheduler claim.
 
@@ -112,7 +113,7 @@ Claim MUST run in one database transaction:
 
 The transaction MUST fail without database side effects when any condition changes. Any failed claim transaction MUST release the reserved process-local slot.
 
-The claim transaction MUST NOT lock or re-check the selected Shared API Key row. A key selected by the preceding eligibility query MAY still receive this claim when enable, delete, cooldown, or token-limit state changes concurrently after that query.
+The claim transaction MUST NOT lock or re-check the selected Shared API Key row. A key selected by the preceding eligibility query MAY still receive this claim when enable, delete, cooldown, or token-limit state changes concurrently after that query. Before each upstream attempt the worker MUST recheck database eligibility, release an ineligible Key slot and try another eligible Key. An attempt already sent MUST settle normally even after suspension.
 
 Only a successful commit MAY start `RunProviderJob(job_id, shared_api_key_id)`. A queued job MUST have no goroutine.
 
@@ -151,7 +152,7 @@ Eligible failures are authentication invalid, permission denied, rate limited, a
 
 A key switch MUST:
 
-1. atomically increment the failed Key's `consecutive_unavailable_count` in the database and, on the third consecutive unavailable result, reset the count and set `cooldown_until`;
+1. atomically increment the failed Key's `consecutive_unavailable_count` in the database and, on the third consecutive unavailable result, complete a cooldown or suspension round according to [operations](operations.md#key-cooldown-and-suspension);
 2. add the failed Key to the job's in-memory tried-Key set;
 3. release the current process-local key slot;
 4. query database-eligible keys, exclude full and already-tried keys in memory, randomly select one remaining key, and reserve its process-local slot;

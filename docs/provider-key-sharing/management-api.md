@@ -94,6 +94,7 @@ Response item:
   "used_output_tokens": 300,
   "max_input_tokens": 1000000,
   "max_output_tokens": null,
+  "suspended": false,
   "cooldown_until": null
 }
 ```
@@ -139,6 +140,8 @@ Enable and disable are idempotent. Both return the updated list-item shape.
 
 Disable excludes the key from subsequent scheduler and in-worker Key-switch eligibility queries but does not cancel active calls or a claim that already selected the key. Enable does not clear an active cooldown.
 
+`suspended` MUST report system suspension independently of `owner_enabled`. A suspended Key MUST have a null `cooldown_until`. Disable MUST preserve suspension. Only a subsequent disabled-to-enabled transition MUST clear suspension and both failure counters. Repeated Enable, usage reset and limit changes MUST NOT lift suspension. Re-enabling MUST preserve token usage and limits.
+
 ## Delete Shared API Key
 
 ```http
@@ -182,7 +185,7 @@ POST /v1/earn/keys/:key_id/usage/reset
 
 The request body is empty.
 
-Reset sets `used_input_tokens` and `used_output_tokens` to zero and MUST NOT change either max. Reset is idempotent. After reset, the key is eligible again when it is enabled, outside cooldown, and under its limits.
+Reset sets `used_input_tokens` and `used_output_tokens` to zero and MUST NOT change either max. Reset is idempotent. After reset, the key is eligible again when it is enabled, unsuspended, outside cooldown, and under its limits.
 
 The response returns the updated list-item shape.
 

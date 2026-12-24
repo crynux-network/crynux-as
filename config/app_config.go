@@ -205,6 +205,7 @@ type ProviderConfig struct {
 	DefaultMaxInputTokens         uint64                           `mapstructure:"default_max_input_tokens"`
 	DefaultMaxOutputTokens        uint64                           `mapstructure:"default_max_output_tokens"`
 	MaxAttemptsPerJob             uint64                           `mapstructure:"max_attempts_per_job"`
+	KeySuspensionThreshold        int                              `mapstructure:"key_suspension_threshold"`
 	KeyCooldownSeconds            uint64                           `mapstructure:"key_cooldown_seconds"`
 	StreamSubscriberBuffer        uint64                           `mapstructure:"stream_subscriber_buffer"`
 	ShutdownTimeoutSeconds        uint64                           `mapstructure:"shutdown_timeout_seconds"`

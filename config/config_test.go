@@ -381,3 +381,17 @@ func TestNormalizePublicOrigin(t *testing.T) {
 		t.Fatal("ftp scheme accepted")
 	}
 }
+
+func TestProviderSuspensionThreshold(t *testing.T) {
+	for _, value := range []string{"null", "0", "-1", "1.5", "true", "1", "3"} {
+		v := viper.New()
+		v.SetConfigType("yaml")
+		if err := v.ReadConfig(strings.NewReader("provider: {key_suspension_threshold: " + value + "}")); err != nil {
+			t.Fatal(err)
+		}
+		valid := value == "1" || value == "3"
+		if err := checkKeySuspensionThreshold(v); (err == nil) != valid {
+			t.Fatalf("threshold %s: %v", value, err)
+		}
+	}
+}

@@ -31,6 +31,7 @@ provider:
   default_max_output_tokens: 2000000
   max_attempts_per_job: 2
   key_cooldown_seconds: 3600
+  key_suspension_threshold: 3
   stream_subscriber_buffer: 128
   shutdown_timeout_seconds: 600
   max_secret_bytes: 4096
@@ -98,13 +99,15 @@ Provider-related startup failure behavior:
 
 Whole-process graceful shutdown is specified in [process-lifecycle.md](../process-lifecycle.md).
 
-## Key Cooldown
+## Key Cooldown and Suspension
+
+`provider.key_suspension_threshold` MUST be a positive integer in the YAML configuration. A value of 3 suspends a Key on the ninth qualifying failure with no intervening success. Temporary cooldown expiry does not reset the round count. Changing this setting affects the next completed round and MUST NOT clear existing suspensions.
 
 Key creation MUST run credential validation without submitting billable model work.
 
-Authentication failure, permission denial, rate limiting, and quota exhaustion MUST atomically increment the selected Key's consecutive unavailable count before the current job selects another Key. The current job MUST exclude that Key for all later selections. Provider 5xx responses, network errors, and timeouts MUST NOT increment the count or cause a Key switch. A successful Provider call MUST clear the count.
+Authentication failure, permission denial, rate limiting, and quota exhaustion MUST atomically increment the selected Key's consecutive unavailable count before the current job selects another Key. The current job MUST exclude that Key for all later selections. Provider 5xx responses, network errors, and timeouts MUST NOT increment the count or cause a Key switch. A successful Provider call MUST clear both counts before suspension.
 
-On the third consecutive unavailable result, AS MUST reset the count to zero and set `cooldown_until` to the current time plus `provider.key_cooldown_seconds`. A Key with a future `cooldown_until` MUST not receive a new claim or in-worker Key-switch assignment. A failed Key below the threshold MAY be selected by a later job. Cooldown expiry MUST restore eligibility through the scheduler's time comparison and MUST NOT require a background worker.
+Every third consecutive unavailable result MUST reset the failure count and increment the cooldown round count. Below `provider.key_suspension_threshold`, AS MUST start a temporary cooldown for `provider.key_cooldown_seconds`. At or above the threshold, AS MUST set `suspended_at`, clear `cooldown_until`, and stop assigning new work until the owner disables and then enables the Key. A Key with a future `cooldown_until` MUST not receive a new claim or in-worker Key-switch assignment. A failed Key below the threshold MAY be selected by a later job. Cooldown expiry MUST restore eligibility through the scheduler's time comparison and MUST NOT require a background worker.
 
 ## Logging
 

@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -146,6 +147,7 @@ func setSharedAPIKeyEnabled(ctx context.Context, db *gorm.DB, userID uint, publi
 	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var row models.SharedAPIKey
+	var restored bool
 	err := db.WithContext(dbCtx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("user_id = ? AND public_id = ?", userID, publicID).
@@ -158,11 +160,29 @@ func setSharedAPIKeyEnabled(ctx context.Context, db *gorm.DB, userID uint, publi
 		if row.DeletedAt != nil {
 			return ErrSharedAPIKeyDeleted
 		}
+		if row.OwnerEnabled == enabled {
+			return nil
+		}
+		restored = enabled && row.SuspendedAt != nil
 		row.OwnerEnabled = enabled
-		return tx.Save(&row).Error
+		if enabled {
+			row.HealthGeneration++
+			if restored {
+				row.SuspendedAt = nil
+				row.ConsecutiveCooldownCount = 0
+				row.ConsecutiveUnavailableCount = 0
+				row.CooldownUntil = nil
+			}
+		}
+		return tx.Model(&row).
+			Select("OwnerEnabled", "HealthGeneration", "SuspendedAt", "ConsecutiveCooldownCount", "ConsecutiveUnavailableCount", "CooldownUntil").
+			Updates(&row).Error
 	})
 	if err != nil {
 		return nil, err
+	}
+	if restored {
+		log.Infof("Owner restored %s shared key %d", row.ServiceProvider, row.ID)
 	}
 	return &row, nil
 }
@@ -198,16 +218,16 @@ func DeleteSharedAPIKey(ctx context.Context, db *gorm.DB, userID uint, publicID 
 func ListEligibleSharedAPIKeys(ctx context.Context, db *gorm.DB, provider models.ServiceProvider) ([]models.SharedAPIKey, error) {
 	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	now := time.Now()
 	var rows []models.SharedAPIKey
-	err := db.WithContext(dbCtx).
-		Where("service_provider = ? AND owner_enabled = ? AND deleted_at IS NULL AND (cooldown_until IS NULL OR cooldown_until <= ?)",
-			provider, true, now).
-		Where("(max_input_tokens IS NULL OR used_input_tokens < max_input_tokens)").
-		Where("(max_output_tokens IS NULL OR used_output_tokens < max_output_tokens)").
-		Order("id ASC").
-		Find(&rows).Error
+	err := eligibleSharedKeys(db.WithContext(dbCtx), provider).
+		Order("id ASC").Find(&rows).Error
 	return rows, err
+}
+
+func eligibleSharedKeys(db *gorm.DB, provider models.ServiceProvider) *gorm.DB {
+	return db.Where("service_provider = ? AND owner_enabled = ? AND deleted_at IS NULL AND suspended_at IS NULL AND (cooldown_until IS NULL OR cooldown_until <= ?)", provider, true, time.Now()).
+		Where("(max_input_tokens IS NULL OR used_input_tokens < max_input_tokens)").
+		Where("(max_output_tokens IS NULL OR used_output_tokens < max_output_tokens)")
 }
 
 // UpdateSharedAPIKeyLimits replaces both max input and max output token limits.
@@ -322,38 +342,53 @@ func SelectRandomEligibleKey(keys []models.SharedAPIKey, tried map[uint]struct{}
 	return &candidates[idx], true
 }
 
-// RecordSharedAPIKeyUnavailable atomically increments the consecutive unavailable count.
-// On the third consecutive result it resets the count and starts cooldown.
-func RecordSharedAPIKeyUnavailable(ctx context.Context, db *gorm.DB, keyID uint) error {
-	cfg := config.GetConfig()
+// A result from before an owner re-enabled the key cannot change its new health state.
+func recordSharedKeyResult(ctx context.Context, db *gorm.DB, key models.SharedAPIKey, success bool) error {
 	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return db.WithContext(dbCtx).Transaction(func(tx *gorm.DB) error {
+	current := func(tx *gorm.DB) *gorm.DB {
+		return tx.Model(&models.SharedAPIKey{}).
+			Where("id = ? AND health_generation = ?", key.ID, key.HealthGeneration).
+			Where("deleted_at IS NULL AND suspended_at IS NULL AND owner_enabled = ?", true)
+	}
+	if success {
+		return current(db.WithContext(dbCtx)).Updates(map[string]any{"consecutive_unavailable_count": 0, "consecutive_cooldown_count": 0}).Error
+	}
+
+	cfg := config.GetConfig().Provider
+	var suspended bool
+	err := db.WithContext(dbCtx).Transaction(func(tx *gorm.DB) error {
 		var row models.SharedAPIKey
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, keyID).Error; err != nil {
+		if err := current(tx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
 			return err
 		}
-		next := row.ConsecutiveUnavailableCount + 1
-		updates := map[string]interface{}{}
-		if next >= 3 {
-			cooldownUntil := time.Now().Add(time.Duration(cfg.Provider.KeyCooldownSeconds) * time.Second)
-			updates["consecutive_unavailable_count"] = 0
-			updates["cooldown_until"] = cooldownUntil
-		} else {
-			updates["consecutive_unavailable_count"] = next
+		now := time.Now()
+		if row.CooldownUntil != nil && row.CooldownUntil.After(now) {
+			return nil
 		}
-		return tx.Model(&row).Updates(updates).Error
+		row.ConsecutiveUnavailableCount++
+		if row.ConsecutiveUnavailableCount >= 3 {
+			row.ConsecutiveUnavailableCount = 0
+			row.ConsecutiveCooldownCount++
+			if row.ConsecutiveCooldownCount >= cfg.KeySuspensionThreshold {
+				row.SuspendedAt = &now
+				row.CooldownUntil = nil
+				suspended = true
+			} else {
+				until := now.Add(time.Duration(cfg.KeyCooldownSeconds) * time.Second)
+				row.CooldownUntil = &until
+			}
+		}
+		return tx.Model(&row).
+			Select("ConsecutiveUnavailableCount", "ConsecutiveCooldownCount", "CooldownUntil", "SuspendedAt").Updates(&row).Error
 	})
-}
-
-func ClearSharedAPIKeyUnavailable(ctx context.Context, db *gorm.DB, keyID uint) error {
-	dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	return db.WithContext(dbCtx).Model(&models.SharedAPIKey{}).
-		Where("id = ?", keyID).
-		Updates(map[string]interface{}{
-			"consecutive_unavailable_count": 0,
-		}).Error
+	if err == nil && suspended {
+		log.Warnf("Suspended %s shared key %d after %d consecutive failure rounds", key.ServiceProvider, key.ID, cfg.KeySuspensionThreshold)
+	}
+	return err
 }
 
 func DecryptSharedAPIKeySecret(key *models.SharedAPIKey) ([]byte, error) {

@@ -137,6 +137,7 @@ provider:
   default_max_output_tokens: 2000000
   max_attempts_per_job: 2
   key_cooldown_seconds: 3600
+  key_suspension_threshold: 3
   stream_subscriber_buffer: 128
   shutdown_timeout_seconds: 600
   max_secret_bytes: 4096

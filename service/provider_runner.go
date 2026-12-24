@@ -22,10 +22,27 @@ func RunProviderJob(ctx context.Context, db *gorm.DB, jobID, sharedAPIKeyID uint
 			GetProviderKeySlots().Release(heldKeyID)
 		}
 	}()
+	switchKey := func(source models.ServiceProvider) bool {
+		slots := GetProviderKeySlots()
+		slots.Release(heldKeyID)
+		heldKeyID = 0
+		keys, err := ListEligibleSharedAPIKeys(ctx, db, source)
+		if err != nil {
+			log.Errorf("provider job %d list keys for switch: %v", jobID, err)
+			return false
+		}
+		next, ok := SelectRandomEligibleKey(keys, tried, slots)
+		if !ok || !slots.Reserve(next.ID) {
+			return false
+		}
+		heldKeyID = next.ID
+		tried[next.ID] = struct{}{}
+		currentKeyID = next.ID
+		return true
+	}
 	attempts := 0
 
 	for {
-		attempts++
 		job, err := GetTaskJobByID(ctx, db, jobID)
 		if err != nil {
 			log.Errorf("provider job %d load failed: %v", jobID, err)
@@ -39,8 +56,21 @@ func RunProviderJob(ctx context.Context, db *gorm.DB, jobID, sharedAPIKeyID uint
 			return
 		}
 		var key models.SharedAPIKey
-		if err := db.WithContext(ctx).First(&key, currentKeyID).Error; err != nil {
-			_ = FailProviderTaskJob(ctx, db, jobID, &currentKeyID, "shared api key unavailable")
+		err = eligibleSharedKeys(db.WithContext(ctx), job.ExecutionSource.ServiceProvider()).
+			First(&key, currentKeyID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if switchKey(job.ExecutionSource.ServiceProvider()) {
+				continue
+			}
+		}
+		if err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				log.Errorf("provider job %d load key %d: %v", jobID, currentKeyID, err)
+			}
+			if failErr := FailProviderTaskJob(ctx, db, jobID, nil, "shared api key unavailable"); failErr != nil {
+				log.Errorf("provider job %d fail unavailable key: %v", jobID, failErr)
+			}
+			GetProviderStreamRegistry().Unregister(jobID)
 			return
 		}
 		reg := GetProviderAdapterRegistry()
@@ -62,6 +92,7 @@ func RunProviderJob(ctx context.Context, db *gorm.DB, jobID, sharedAPIKeyID uint
 		sink := func(event provider.StreamEvent) {
 			publishProviderJobExecuteStreamEvent(streams, jobID, event)
 		}
+		attempts++
 		result, execErr := adapter.Execute(ctx, secret, job.APIType, job.Model, []byte(job.TaskArgsJSON), jobID, attempts-1, sink)
 		ClearBytes(secret)
 		if execErr != nil {
@@ -70,7 +101,9 @@ func RunProviderJob(ctx context.Context, db *gorm.DB, jobID, sharedAPIKeyID uint
 
 		if result.HasConfirmedUsage() && len(result.FinalResultJSON) > 0 {
 			settleCtx := context.WithoutCancel(ctx)
-			_ = ClearSharedAPIKeyUnavailable(settleCtx, db, currentKeyID)
+			if err := recordSharedKeyResult(settleCtx, db, key, true); err != nil {
+				log.Errorf("provider job %d clear key %d failures: %v", jobID, currentKeyID, err)
+			}
 			var owner models.User
 			if err := db.WithContext(settleCtx).First(&owner, key.UserID).Error; err != nil {
 				log.Errorf("provider job %d load key owner failed: %v", jobID, err)
@@ -120,7 +153,7 @@ func RunProviderJob(ctx context.Context, db *gorm.DB, jobID, sharedAPIKeyID uint
 			result.Acceptance == provider.AcceptanceDefinitelyUnaccepted &&
 			result.KeySpecific
 		if keySpecificUnaccepted && !result.PublicOutputBegan {
-			if err := RecordSharedAPIKeyUnavailable(ctx, db, currentKeyID); err != nil {
+			if err := recordSharedKeyResult(context.WithoutCancel(ctx), db, key, false); err != nil {
 				log.Errorf("provider job %d record unavailable key %d: %v", jobID, currentKeyID, err)
 			}
 		}
@@ -130,22 +163,7 @@ func RunProviderJob(ctx context.Context, db *gorm.DB, jobID, sharedAPIKeyID uint
 			attempts < int(cfg.Provider.MaxAttemptsPerJob) &&
 			time.Now().Before(job.CreatedAt.Add(time.Duration(job.QueueTimeout)*time.Second))
 
-		if canSwitch {
-			GetProviderKeySlots().Release(heldKeyID)
-			heldKeyID = 0
-			keys, err := ListEligibleSharedAPIKeys(ctx, db, job.ExecutionSource.ServiceProvider())
-			if err != nil {
-				_ = FailProviderTaskJob(ctx, db, jobID, &currentKeyID, "failed to list keys for switch")
-				return
-			}
-			next, ok := SelectRandomEligibleKey(keys, tried, GetProviderKeySlots())
-			if !ok || !GetProviderKeySlots().Reserve(next.ID) {
-				_ = FailProviderTaskJob(ctx, db, jobID, &currentKeyID, result.ErrorMessage)
-				return
-			}
-			heldKeyID = next.ID
-			tried[next.ID] = struct{}{}
-			currentKeyID = next.ID
+		if canSwitch && switchKey(job.ExecutionSource.ServiceProvider()) {
 			continue
 		}
 

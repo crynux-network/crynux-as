@@ -312,7 +312,7 @@ The following errors MUST increment the selected key's consecutive unavailable c
 
 Provider 5xx responses, connection failures, timeouts, interrupted streams, malformed responses, and missing usage MUST NOT increment the key's unavailable count.
 
-A qualifying failure MUST be recorded atomically before the Provider job selects another Key. The failed Key MUST remain excluded from that job even when it has not reached the cooldown threshold. A successful Provider call MUST clear the count. On the third consecutive unavailable result, AS MUST reset the count to zero and set `cooldown_until` to the current time plus `provider.key_cooldown_seconds`. Cooldown expiry MUST restore scheduling eligibility without a background worker. Adapters MUST NOT modify owner enable state.
+A qualifying failure MUST be recorded atomically before the Provider job selects another Key. The failed Key MUST remain excluded from that job even when it has not reached the cooldown threshold. A successful Provider call MUST clear both counts before suspension. Every third consecutive unavailable result MUST reset the failure count and increment the cooldown round count. Below `provider.key_suspension_threshold`, AS MUST start a temporary cooldown for `provider.key_cooldown_seconds`. At or above the threshold, AS MUST set `suspended_at`, clear `cooldown_until`, and stop assigning new work until the owner disables and then enables the Key. Cooldown expiry MUST restore scheduling eligibility without a background worker. Adapters MUST NOT modify owner enable state.
 
 ## Idempotency
 

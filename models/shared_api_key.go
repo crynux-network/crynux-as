@@ -60,6 +60,9 @@ type SharedAPIKey struct {
 	MaskedSuffix                string          `json:"masked_suffix" gorm:"type:string;size:16;not null"`
 	OwnerEnabled                bool            `json:"owner_enabled" gorm:"not null;default:true;index:idx_shared_api_keys_eligibility,priority:2"`
 	DeletedAt                   *time.Time      `json:"deleted_at" gorm:"index:idx_shared_api_keys_eligibility,priority:3"`
+	ConsecutiveCooldownCount    int             `json:"-" gorm:"not null;default:0"`
+	SuspendedAt                 *time.Time      `json:"-" gorm:"default:null"`
+	HealthGeneration            uint64          `json:"-" gorm:"not null;default:0"`
 	ConsecutiveUnavailableCount int             `json:"consecutive_unavailable_count" gorm:"not null;default:0"`
 	CooldownUntil               *time.Time      `json:"cooldown_until" gorm:"index:idx_shared_api_keys_eligibility,priority:4"`
 	UsedInputTokens             uint64          `json:"used_input_tokens" gorm:"not null;default:0"`
