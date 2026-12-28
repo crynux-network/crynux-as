@@ -119,6 +119,11 @@ When the model is ready, the response MUST use the local task view:
 
 Public status MUST be `running`, `success`, or `failed`. Pending submission, submitted, and in-progress jobs MUST map to `running`. When status is `failed` and the job has a stored error message, the task view MUST include `error_message` with that text. That stored text comes from Bridge and MAY be a Relay protocol failure explanation or a Bridge stable abort or failure reason. Running and success responses MUST omit `error_message`.
 
+For ordinary Crynux Network tasks, `error_message` distinguishes two deadlines:
+
+- `queue_timeout` means the queue deadline expired before Relay assigned a node.
+- `execution_timeout` means Relay assigned a node but received neither a score nor a task error by the execution deadline. Increasing the request parameter `queue_timeout` does not extend this deadline.
+
 The task view MUST include `phase`. Allowed values are `queued`, `running`, `validating`, `uploading`, `finalizing`, `success`, and `failed`. When `status` is `running`, `phase` MUST be one of `queued`, `running`, `validating`, `uploading`, or `finalizing`. When `status` is `success`, `phase` MUST be `success`. When `status` is `failed`, `phase` MUST be `failed`. A newly created job MUST use `phase` `queued` until the background worker advances it from Bridge status. When `phase` is `running` and an estimated execution completion time is known, the task view MUST include `estimated_completion_at`. Otherwise the task view MUST omit `estimated_completion_at`.
 
 For an Image or Video job, create MUST generate one unguessable random `result_download_hash` (cryptographically random, at least 32 bytes encoded as lowercase hex) and persist it on the `task_jobs` row before returning. Create, get, batch status, and abort task views for that job MUST include the same `result_download_hash` string. The hash MUST NOT be the local task id, Bridge client task id, or any Bridge/Relay `task_id_commitment`. LLM jobs MUST omit `result_download_hash`.
