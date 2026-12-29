@@ -34,7 +34,7 @@ func AbortRawTaskJob(ctx context.Context, db *gorm.DB, projectID, jobID uint) (*
 	if err != nil {
 		return nil, err
 	}
-	if job.Status == models.TaskJobStatusFailed && job.ErrorMessage != nil && *job.ErrorMessage == RawTaskAbortErrorMessage {
+	if job.Status == models.TaskJobStatusFailed && job.AbortReason == abortCreatorCancelled {
 		return job, nil
 	}
 	if job.Status == models.TaskJobStatusCompleted {
@@ -45,7 +45,7 @@ func AbortRawTaskJob(ctx context.Context, db *gorm.DB, projectID, jobID uint) (*
 	}
 
 	if job.BridgeClientTaskID == nil {
-		return FailAndRecordTaskJob(ctx, db, job, RawTaskAbortErrorMessage)
+		return failAndRecordTaskJob(ctx, db, job, abortCreatorCancelled, RawTaskAbortErrorMessage)
 	}
 
 	if err := abortBridgeClientTask(ctx, *job.BridgeClientTaskID); err != nil {
@@ -59,10 +59,10 @@ func AbortRawTaskJob(ctx context.Context, db *gorm.DB, projectID, jobID uint) (*
 	if job.Status == models.TaskJobStatusCompleted {
 		return nil, ErrRawTaskAbortAlreadyComplete
 	}
-	if job.Status == models.TaskJobStatusFailed && job.ErrorMessage != nil && *job.ErrorMessage == RawTaskAbortErrorMessage {
+	if job.Status == models.TaskJobStatusFailed && job.AbortReason == abortCreatorCancelled {
 		return job, nil
 	}
-	return FailAndRecordTaskJob(ctx, db, job, RawTaskAbortErrorMessage)
+	return failAndRecordTaskJob(ctx, db, job, abortCreatorCancelled, RawTaskAbortErrorMessage)
 }
 
 type AbortRawTaskBatchItem struct {

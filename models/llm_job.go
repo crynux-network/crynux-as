@@ -55,23 +55,23 @@ const (
 )
 
 type TaskJob struct {
-	ID                    uint        `gorm:"primarykey;index:idx_task_jobs_provider_queue,priority:4"`
-	CreatedAt             time.Time   `gorm:"not null;index:idx_task_jobs_project_status_created,priority:3;index"`
-	UpdatedAt             time.Time   `gorm:"not null"`
-	ProjectID             uint        `gorm:"not null;index:idx_task_jobs_project_status_created,priority:1;index:idx_task_jobs_project_public_id,priority:1;index"`
-	UserID                uint        `gorm:"not null;index"`
-	PriorityGwei          BigInt      `gorm:"type:string;size:255;not null"`
-	SortablePriority      string      `gorm:"type:string;size:80;not null;default:0;index:idx_task_jobs_provider_queue,priority:3"`
-	ExecutionSource       ExecutionSource          `gorm:"type:string;size:32;not null;default:crynux;index:idx_task_jobs_provider_queue,priority:1"`
-	TaskType              TaskType    `gorm:"not null"`
-	APIType               TaskAPIType `gorm:"not null"`
-	Model                 string      `gorm:"type:string;size:255;not null"`
-	BilledVram            uint64      `gorm:"not null;default:0"`
-	PublicID              string      `gorm:"type:string;size:128;index:idx_task_jobs_project_public_id,priority:2;index"`
-	ResultDownloadHash    *string     `gorm:"type:string;size:64;uniqueIndex:idx_task_jobs_result_download_hash"`
-	Background            bool        `gorm:"not null;default:false"`
-	Stream                bool        `gorm:"not null;default:false"`
-	TaskArgsJSON          string      `gorm:"type:longtext;not null"`
+	ID                    uint            `gorm:"primarykey;index:idx_task_jobs_provider_queue,priority:4"`
+	CreatedAt             time.Time       `gorm:"not null;index:idx_task_jobs_project_status_created,priority:3;index"`
+	UpdatedAt             time.Time       `gorm:"not null"`
+	ProjectID             uint            `gorm:"not null;index:idx_task_jobs_project_status_created,priority:1;index:idx_task_jobs_project_public_id,priority:1;index"`
+	UserID                uint            `gorm:"not null;index"`
+	PriorityGwei          BigInt          `gorm:"type:string;size:255;not null"`
+	SortablePriority      string          `gorm:"type:string;size:80;not null;default:0;index:idx_task_jobs_provider_queue,priority:3"`
+	ExecutionSource       ExecutionSource `gorm:"type:string;size:32;not null;default:crynux;index:idx_task_jobs_provider_queue,priority:1"`
+	TaskType              TaskType        `gorm:"not null"`
+	APIType               TaskAPIType     `gorm:"not null"`
+	Model                 string          `gorm:"type:string;size:255;not null"`
+	BilledVram            uint64          `gorm:"not null;default:0"`
+	PublicID              string          `gorm:"type:string;size:128;index:idx_task_jobs_project_public_id,priority:2;index"`
+	ResultDownloadHash    *string         `gorm:"type:string;size:64;uniqueIndex:idx_task_jobs_result_download_hash"`
+	Background            bool            `gorm:"not null;default:false"`
+	Stream                bool            `gorm:"not null;default:false"`
+	TaskArgsJSON          string          `gorm:"type:longtext;not null"`
 	MinVram               *uint64
 	RequiredGPU           string                   `gorm:"type:string;size:255"`
 	RequiredGPUVram       uint64                   `gorm:"not null;default:0"`
@@ -82,6 +82,7 @@ type TaskJob struct {
 	EstimatedCompletionAt *time.Time               `gorm:"column:estimated_completion_at"`
 	RawResultJSON         *string                  `gorm:"type:longtext"`
 	FormattedResultJSON   *string                  `gorm:"type:longtext"`
+	AbortReason           uint8                    `gorm:"type:tinyint unsigned;not null;default:0"`
 	ErrorMessage          *string                  `gorm:"type:text"`
 	BillingStatus         TaskJobBillingStatus     `gorm:"not null;default:0;index:idx_task_jobs_terminal_cleanup,priority:2;index"`
 	TaskCallRecordID      *uint                    `gorm:"index"`

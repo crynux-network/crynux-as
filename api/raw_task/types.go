@@ -24,6 +24,7 @@ type TaskView struct {
 	Status                string          `json:"status"`
 	Phase                 string          `json:"phase"`
 	EstimatedCompletionAt *time.Time      `json:"estimated_completion_at,omitempty"`
+	ErrorCode             string          `json:"error_code,omitempty"`
 	ErrorMessage          string          `json:"error_message,omitempty"`
 	ResultDownloadHash    string          `json:"result_download_hash,omitempty"`
 	// ResultDownloadURLs is set for successful Image tasks: one public URL per image index.

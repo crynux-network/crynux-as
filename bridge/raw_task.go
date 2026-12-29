@@ -44,6 +44,7 @@ type RawClientTask struct {
 	Status                string  `json:"status"`
 	Phase                 string  `json:"phase"`
 	EstimatedCompletionAt *string `json:"estimated_completion_at,omitempty"`
+	AbortReason           uint8   `json:"abort_reason,omitempty"`
 	ErrorMessage          string  `json:"error_message,omitempty"`
 	CreatedAt             string  `json:"created_at"`
 	UpdatedAt             string  `json:"updated_at"`
@@ -329,8 +330,8 @@ type BatchAbortRawTaskItemResult struct {
 }
 
 type batchAbortRawTaskEnvelope struct {
-	Message string                         `json:"message"`
-	Data    []BatchAbortRawTaskItemResult  `json:"data"`
+	Message string                        `json:"message"`
+	Data    []BatchAbortRawTaskItemResult `json:"data"`
 }
 
 func (c *RawTaskClient) AbortTask(ctx context.Context, clientTaskID uint) (*RawClientTask, error) {

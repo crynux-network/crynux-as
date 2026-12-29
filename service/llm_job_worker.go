@@ -271,11 +271,8 @@ func syncInFlightTaskJobs(
 		}
 
 		if !bridge.IsBridgeTaskSuccess(status) {
-			msg := result.ClientTask.ErrorMessage
-			if msg == "" {
-				msg = fmt.Sprintf("bridge task failed with status %s", status)
-			}
-			if failErr := failTaskJobWithRecord(ctx, db, job, msg); failErr != nil {
+			task := result.ClientTask
+			if _, failErr := failAndRecordTaskJob(ctx, db, job, task.AbortReason, task.ErrorMessage); failErr != nil {
 				return failErr
 			}
 			continue
@@ -390,9 +387,10 @@ func responsesObjectParamsFromJob(job *models.TaskJob, status string) llmadapter
 		Status:     status,
 		Background: job.Background,
 	}
-	if job.Status == models.TaskJobStatusFailed && job.ErrorMessage != nil {
+	if job.Status == models.TaskJobStatusFailed {
+		_, message := TaskFailure(job.AbortReason, job.ErrorMessage)
 		params.Error = &llmadapter.ResponsesAPIError{
-			Message: *job.ErrorMessage,
+			Message: message,
 			Type:    "server_error",
 		}
 	}

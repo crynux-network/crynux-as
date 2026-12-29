@@ -131,18 +131,18 @@ func ImagesGenerations(c *gin.Context) {
 	taskFeeWei := new(big.Int).Mul(estimate.TaskFeeGwei, big.NewInt(imagesWeiPerGwei))
 	db := config.GetDB()
 	job, err := service.ReserveCreditsAndCreateRawTaskJob(c.Request.Context(), db, service.CreateRawTaskJobInput{
-		Project:       project,
-		TaskType:      models.TaskTypeImage,
-		APIType:       apiType,
-		Model:         req.Model,
-		TaskArgsJSON:  taskArgsJSON,
-		MinVram:       &minVram,
-		PriorityGwei:  priorityGwei,
-		BilledVram:    billedVram,
-		TaskFeeWei:    taskFeeWei,
-		SettlementCredits:  estimate.Credits,
-		CreditsToLock: estimate.Credits,
-		QueueTimeout:  req.QueueTimeout,
+		Project:           project,
+		TaskType:          models.TaskTypeImage,
+		APIType:           apiType,
+		Model:             req.Model,
+		TaskArgsJSON:      taskArgsJSON,
+		MinVram:           &minVram,
+		PriorityGwei:      priorityGwei,
+		BilledVram:        billedVram,
+		TaskFeeWei:        taskFeeWei,
+		SettlementCredits: estimate.Credits,
+		CreditsToLock:     estimate.Credits,
+		QueueTimeout:      req.QueueTimeout,
 	})
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
@@ -174,10 +174,7 @@ func ImagesGenerations(c *gin.Context) {
 	}
 
 	if finalJob.Status == models.TaskJobStatusFailed {
-		msg := "task failed"
-		if finalJob.ErrorMessage != nil {
-			msg = *finalJob.ErrorMessage
-		}
+		_, msg := service.TaskFailure(finalJob.AbortReason, finalJob.ErrorMessage)
 		writeClientError(c, http.StatusInternalServerError, msg)
 		return
 	}
@@ -336,18 +333,18 @@ func ImagesEdits(c *gin.Context) {
 	taskFeeWei := new(big.Int).Mul(estimate.TaskFeeGwei, big.NewInt(imagesWeiPerGwei))
 	db := config.GetDB()
 	job, err := service.ReserveCreditsAndCreateRawTaskJob(c.Request.Context(), db, service.CreateRawTaskJobInput{
-		Project:       project,
-		TaskType:      models.TaskTypeImage,
-		APIType:       apiType,
-		Model:         req.Model,
-		TaskArgsJSON:  taskArgsJSON,
-		MinVram:       &minVram,
-		PriorityGwei:  priorityGwei,
-		BilledVram:    billedVram,
-		TaskFeeWei:    taskFeeWei,
-		SettlementCredits:  estimate.Credits,
-		CreditsToLock: estimate.Credits,
-		QueueTimeout:  req.QueueTimeout,
+		Project:           project,
+		TaskType:          models.TaskTypeImage,
+		APIType:           apiType,
+		Model:             req.Model,
+		TaskArgsJSON:      taskArgsJSON,
+		MinVram:           &minVram,
+		PriorityGwei:      priorityGwei,
+		BilledVram:        billedVram,
+		TaskFeeWei:        taskFeeWei,
+		SettlementCredits: estimate.Credits,
+		CreditsToLock:     estimate.Credits,
+		QueueTimeout:      req.QueueTimeout,
 	})
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
@@ -379,10 +376,7 @@ func ImagesEdits(c *gin.Context) {
 	}
 
 	if finalJob.Status == models.TaskJobStatusFailed {
-		msg := "task failed"
-		if finalJob.ErrorMessage != nil {
-			msg = *finalJob.ErrorMessage
-		}
+		_, msg := service.TaskFailure(finalJob.AbortReason, finalJob.ErrorMessage)
 		writeClientError(c, http.StatusInternalServerError, msg)
 		return
 	}

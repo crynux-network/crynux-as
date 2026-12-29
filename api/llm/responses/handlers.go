@@ -404,9 +404,10 @@ func responsesObjectParamsFromJob(job *models.TaskJob) llmadapter.ResponsesObjec
 		Status:     status,
 		Background: job.Background,
 	}
-	if job.Status == models.TaskJobStatusFailed && job.ErrorMessage != nil {
+	if job.Status == models.TaskJobStatusFailed {
+		_, message := service.TaskFailure(job.AbortReason, job.ErrorMessage)
 		params.Error = &llmadapter.ResponsesAPIError{
-			Message: *job.ErrorMessage,
+			Message: message,
 			Type:    "server_error",
 		}
 	}
@@ -427,4 +428,3 @@ func extractModelFromBody(body []byte) string {
 	}
 	return llmadapter.NormalizeModelID(payload.Model)
 }
-

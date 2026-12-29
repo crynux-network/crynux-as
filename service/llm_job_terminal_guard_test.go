@@ -148,7 +148,7 @@ func TestFailAndRecordIdempotentWhenStatusResurrected(t *testing.T) {
 	if err := db.Create(&job).Error; err != nil {
 		t.Fatal(err)
 	}
-	updated, err := FailAndRecordTaskJob(ctx, db, &job, "cancelled by client")
+	updated, err := failAndRecordTaskJob(ctx, db, &job, 6, "unsupported argument")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +170,9 @@ func TestFailAndRecordIdempotentWhenStatusResurrected(t *testing.T) {
 	again, err := FailAndRecordTaskJob(ctx, db, resurrected, "bridge task failed")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if again.AbortReason != 6 || again.ErrorMessage == nil || *again.ErrorMessage != "unsupported argument" {
+		t.Fatal("terminal failure details were lost")
 	}
 	if again.TaskCallRecordID == nil || *again.TaskCallRecordID != *updated.TaskCallRecordID {
 		t.Fatal("fail must remain idempotent after status resurrection")

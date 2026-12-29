@@ -352,6 +352,10 @@ func CompleteAndSettleTaskJob(
 }
 
 func FailAndRecordTaskJob(ctx context.Context, db *gorm.DB, job *models.TaskJob, errorMessage string) (*models.TaskJob, error) {
+	return failAndRecordTaskJob(ctx, db, job, 0, errorMessage)
+}
+
+func failAndRecordTaskJob(ctx context.Context, db *gorm.DB, job *models.TaskJob, abortReason uint8, errorMessage string) (*models.TaskJob, error) {
 	if job == nil {
 		return nil, errors.New("job is required")
 	}
@@ -418,6 +422,7 @@ func FailAndRecordTaskJob(ctx context.Context, db *gorm.DB, job *models.TaskJob,
 			"status":                  models.TaskJobStatusFailed,
 			"phase":                   "failed",
 			"estimated_completion_at": nil,
+			"abort_reason":            abortReason,
 			"error_message":           errorMessage,
 			"billing_status":          models.TaskJobBillingNotBilled,
 			"completed_at":            now,

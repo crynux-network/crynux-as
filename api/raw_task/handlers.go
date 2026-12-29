@@ -622,8 +622,8 @@ func taskView(job *models.TaskJob, origin string) TaskView {
 		CreatedAt:             job.CreatedAt,
 		UpdatedAt:             job.UpdatedAt,
 	}
-	if status == "failed" && job.ErrorMessage != nil {
-		view.ErrorMessage = *job.ErrorMessage
+	if status == "failed" {
+		view.ErrorCode, view.ErrorMessage = service.TaskFailure(job.AbortReason, job.ErrorMessage)
 	}
 	if status != "running" || phase != "running" {
 		view.EstimatedCompletionAt = nil

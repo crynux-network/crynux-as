@@ -157,7 +157,7 @@ The failure record transaction MUST lock the job row and, in one commit, write:
 
 1. release of the Credits hold when `credits_lock_status` is `held`, then set `credits_lock_status` to `released`
 2. one failed `task_call_records` row and one matching `usage_stats_pending_call_records` row
-3. the job terminal update to status `failed`, billing status `not_billed`, error message, `completed_at`, and `task_call_record_id`
+3. the job terminal update to status `failed`, billing status `not_billed`, numeric `abort_reason` (zero when absent), original `error_message`, `completed_at`, and `task_call_record_id`
 
 It MUST NOT create a Credits event and MUST NOT change the account balance.
 
@@ -189,18 +189,18 @@ The handler MUST run one MySQL statement that:
 1. selects at most `llm.project_recent_requests_limit` unfinished jobs through the project/status/created index
 2. selects at most `llm.project_recent_requests_limit` call records through the project/created index
 3. left-joins processed task charge events only to that bounded call-record candidate set
-4. left-joins `task_jobs` to that bounded call-record candidate set on `task_call_records.task_job_id = task_jobs.id` so a retained job can supply `error_message` for failed finished rows
+4. left-joins `task_jobs` to that bounded call-record candidate set on `task_call_records.task_job_id = task_jobs.id` so a retained job can supply `abort_reason` and `error_message` for failed finished rows
 5. unions the two candidate sets and applies the final limit with deterministic descending order by accepted/created time, source, and id
 
 In-progress items MUST return null for tokens, duration, and credits. Finished items MUST return credits from the processed event amount, or `0` when no event exists. Finished items MUST return null for `prompt_tokens`, `completion_tokens`, and `total_tokens` when `token_usage_applicable` is unset or the call is an Image or Video task. Image and Video call records MUST store `token_usage_applicable = 0` for both success and failure.
 
 Each item MUST include `task_type` (`llm`, `image`, or `video`), optional display `quantization_config` / `components`, Image workload fields `image_width`, `image_height`, `image_steps`, and `image_count` (null for other task types or when unknown), and Video workload fields `video_width`, `video_height`, `video_num_frames`, `video_steps`, and `video_count` (null for other task types or when unknown). Unfinished `job` rows MUST derive the same fields from `task_jobs.task_type` and `task_args_json`, with loaded-models lookup when available.
 
-Each item MUST include `phase` and optional `error_message`:
+Each item MUST include `phase` and nullable `error_message`. Only failed calls with a retained job include `error_code`.
 
 * For `source = job`, `phase` MUST be `task_jobs.phase` (or `queued` when empty). `error_message` MUST be null.
 * For `source = call_record` with status `success`, `phase` MUST be `success` and `error_message` MUST be null.
-* For `source = call_record` with status `failed`, `phase` MUST be `failed`. `error_message` MUST be `task_jobs.error_message` when the left-joined job row still exists and that field is non-empty; otherwise `error_message` MUST be null.
+* For `source = call_record` with status `failed`, `phase` MUST be `failed`. When a job is retained, AS MUST format `error_code` and `error_message` using the [Raw Task API](./raw-task-api.md#task-creation) mapping. Otherwise `error_message` MUST be null.
 
 `task_call_records` MUST NOT store `error_message`. Failure diagnostics remain on `task_jobs` for the job retention window only.
 

@@ -47,6 +47,7 @@ type ProjectRequestData struct {
 	DurationMs         *uint64        `json:"duration_ms" description:"Call duration in milliseconds, null while in progress"`
 	Status             string         `json:"status" description:"queued, in_progress, success, or failed"`
 	Phase              string         `json:"phase" description:"Logical execution phase; unfinished jobs use Bridge/AS phase, finished rows use success or failed"`
+	ErrorCode          string         `json:"error_code,omitempty"`
 	ErrorMessage       *string        `json:"error_message" description:"Failure reason when a failed call record still has a retained task_jobs row; otherwise null"`
 }
 
@@ -89,6 +90,7 @@ type projectRequestRow struct {
 	DurationMs           sql.NullInt64
 	Status               string
 	Phase                string
+	AbortReason          sql.NullByte
 	ErrorMessage         sql.NullString
 }
 
@@ -143,6 +145,7 @@ SELECT
 	duration_ms,
 	status,
 	phase,
+	abort_reason,
 	error_message
 FROM (
 	SELECT
@@ -178,6 +181,7 @@ FROM (
 			ELSE 'in_progress'
 		END AS status,
 		COALESCE(NULLIF(j.phase, ''), 'queued') AS phase,
+		CAST(NULL AS UNSIGNED) AS abort_reason,
 		CAST(NULL AS CHAR) AS error_message
 	FROM (
 		SELECT id, created_at, model, task_type, task_args_json, priority_gwei, billed_vram, status, phase
@@ -226,6 +230,7 @@ FROM (
 			WHEN r.status = ? THEN 'success'
 			ELSE 'failed'
 		END AS phase,
+		j.abort_reason AS abort_reason,
 		CASE
 			WHEN r.status = ? THEN CAST(NULL AS CHAR)
 			ELSE j.error_message
@@ -309,8 +314,9 @@ LIMIT ?
 			Phase:        row.Phase,
 			TaskType:     "llm",
 		}
-		if row.ErrorMessage.Valid && row.ErrorMessage.String != "" {
-			msg := row.ErrorMessage.String
+		if row.Status == "failed" && row.AbortReason.Valid {
+			code, msg := service.TaskFailure(row.AbortReason.Byte, &row.ErrorMessage.String)
+			item.ErrorCode = code
 			item.ErrorMessage = &msg
 		}
 		taskType := models.TaskTypeLLM

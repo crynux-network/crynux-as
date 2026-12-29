@@ -497,17 +497,25 @@ func TestTaskViewMapsInternalStatuses(t *testing.T) {
 	if got := taskView(job, "").Phase; got != "failed" {
 		t.Fatalf("failed phase = %q", got)
 	}
-	if got := taskView(job, "").ErrorMessage; got != "" {
-		t.Fatalf("failed without message error_message = %q", got)
+	if got := taskView(job, ""); got.ErrorMessage == "" || got.ErrorCode != "task_failed" {
+		t.Fatalf("missing failure details: %+v", got)
 	}
 	msg := "bridge submit failed: timeout"
 	job.ErrorMessage = &msg
 	if got := taskView(job, "").ErrorMessage; got != msg {
 		t.Fatalf("failed error_message = %q", got)
 	}
+	job.AbortReason = 6
+	if got := taskView(job, ""); got.ErrorCode != "task_args_invalid" || got.ErrorMessage != msg {
+		t.Fatalf("bad report: %+v", got)
+	}
+	job.AbortReason, job.ErrorMessage = 12, nil
+	if got := taskView(job, ""); got.ErrorCode != "queue_timeout" || got.ErrorMessage != "No node was assigned before the queue timeout." {
+		t.Fatalf("bad queue timeout: %+v", got)
+	}
 	job.Status = models.TaskJobStatusCompleted
-	if got := taskView(job, "").ErrorMessage; got != "" {
-		t.Fatalf("completed error_message = %q", got)
+	if got := taskView(job, ""); got.ErrorMessage != "" || got.ErrorCode != "" {
+		t.Fatalf("completed failure fields = %+v", got)
 	}
 }
 

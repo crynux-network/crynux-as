@@ -26,7 +26,7 @@ Use `estimate_task_credits` to check the current price without passing `queue_ti
 
 ### When a task fails with `queue_timeout`
 
-If `get_task` or `batch_get_task_status` returns `status: failed` with `error_message: queue_timeout`, Relay could not assign a node before the queue deadline. The task has ended. Choose how to submit a new task based on the user's constraints.
+If `get_task` or `batch_get_task_status` returns `status: failed` with `error_code: queue_timeout`, Relay could not assign a node before the queue deadline. The task has ended. Choose how to submit a new task based on the user's constraints.
 
 - **More time, same budget:** Set a longer `queue_timeout` in seconds on the new task. This gives Relay more time to find a node without raising priority.
 - **Limited time:** Compare the project's priority with the live queue using `get_cost_level` and `get_cost_level_hints`. If higher-priority tasks are ahead, propose a higher Cost Level within budget. Change it only with explicit user authorization and recheck the Credits estimate before submitting.

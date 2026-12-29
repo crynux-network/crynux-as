@@ -117,9 +117,27 @@ When the model is ready, the response MUST use the local task view:
 }
 ```
 
-Public status MUST be `running`, `success`, or `failed`. Pending submission, submitted, and in-progress jobs MUST map to `running`. When status is `failed` and the job has a stored error message, the task view MUST include `error_message` with that text. That stored text comes from Bridge and MAY be a Relay protocol failure explanation or a Bridge stable abort or failure reason. Running and success responses MUST omit `error_message`.
+Public status MUST be `running`, `success`, or `failed`. Pending submission, submitted, and in-progress jobs MUST map to `running`. Failed task views MUST include a stable `error_code` and a readable `error_message`. Running and successful views MUST omit both. Clients MUST use the code for decisions and treat the message as diagnostic text.
 
-For ordinary Crynux Network tasks, `error_message` distinguishes two deadlines:
+AS MUST map the stored numeric Bridge `abort_reason` to the following codes. A missing or unrecognized reason maps to `task_failed`.
+
+| Reason | Code |
+| --- | --- |
+| 1 | `timeout` |
+| 2 | `model_download_failed` |
+| 3 | `incorrect_result` |
+| 4 | `task_fee_too_low` |
+| 5 | `group_timeout` |
+| 6 | `task_args_invalid` |
+| 7 | `creator_cancelled` |
+| 8 | `creator_validation_timeout` |
+| 9 | `result_upload_timeout` |
+| 10 | `node_slashed` |
+| 11 | `model_not_allowed` |
+| 12 | `queue_timeout` |
+| 13 | `execution_timeout` |
+
+For `task_args_invalid`, AS MUST return the node's explanation when available and a parameter validation message otherwise. For other recognized reasons, AS MUST describe the terminal reason first. Any additional node report MUST NOT change the code. For `task_failed`, AS MUST use the stored explanation when present and a generic failure message otherwise.
 
 - `queue_timeout` means the queue deadline expired before Relay assigned a node.
 - `execution_timeout` means Relay assigned a node but received neither a score nor a task error by the execution deadline. Increasing the request parameter `queue_timeout` does not extend this deadline.
@@ -187,10 +205,10 @@ The batch HTTP status MUST be 200 only when every item contains `client_task` an
 Abort MUST use this outcome rule:
 
 1. A missing or cross-project ID MUST return HTTP 404 without revealing whether another project owns the ID.
-2. A job already `failed` with error message `cancelled by client` MUST succeed idempotently and return the failed task view.
+2. A job already `failed` with `abort_reason` 7 MUST succeed idempotently and return the failed task view.
 3. A job already `completed` MUST return HTTP 409 and MUST NOT change Credits or the job row.
-4. A job in `pending_submit` with no Bridge client task ID MUST run the failure record transaction with error message `cancelled by client`, unlock the Credits hold, and MUST NOT call Bridge.
-5. A job that already has a Bridge client task ID MUST call Bridge `POST /v1/inference_tasks/:id/abort` first. Only after Bridge reports abort success MAY AS run the failure record transaction with error message `cancelled by client`. When Bridge reports `not_cancellable`, AS MUST return HTTP 409 and MUST leave the job and Credits hold unchanged. When Bridge reports `temporary_error` or a transport failure, AS MUST return HTTP 503 and MUST leave the job and Credits hold unchanged.
+4. A job in `pending_submit` with no Bridge client task ID MUST run the failure record transaction with `abort_reason` 7, unlock the Credits hold, and MUST NOT call Bridge.
+5. A job that already has a Bridge client task ID MUST call Bridge `POST /v1/inference_tasks/:id/abort` first. Only after Bridge reports abort success MAY AS run the failure record transaction with `abort_reason` 7. When Bridge reports `not_cancellable`, AS MUST return HTTP 409 and MUST leave the job and Credits hold unchanged. When Bridge reports `temporary_error` or a transport failure, AS MUST return HTTP 503 and MUST leave the job and Credits hold unchanged.
 
 `POST /inference_tasks/batch/abort` MUST accept `{"client_task_ids":[...]}` with between 1 and 100 IDs. AS MUST return one item per requested ID in request order. Each item MUST contain `client_task_id` and either `client_task` or `error`. One item failure MUST NOT change another item's outcome. A missing or cross-project ID MUST appear as an item error without revealing ownership.
 

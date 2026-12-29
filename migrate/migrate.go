@@ -70,4 +70,5 @@ func InitMigration(db *gorm.DB) {
 	migrationScripts = append(migrationScripts, migrations.M20261104(db))
 	migrationScripts = append(migrationScripts, migrations.M20261127(db))
 	migrationScripts = append(migrationScripts, migrations.M20261224(db))
+	migrationScripts = append(migrationScripts, migrations.M20261229(db))
 }

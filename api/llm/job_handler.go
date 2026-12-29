@@ -196,10 +196,7 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	}
 
 	if finalJob.Status == models.TaskJobStatusFailed {
-		msg := "task failed"
-		if finalJob.ErrorMessage != nil {
-			msg = *finalJob.ErrorMessage
-		}
+		_, msg := service.TaskFailure(finalJob.AbortReason, finalJob.ErrorMessage)
 		writeClientError(c, http.StatusInternalServerError, msg)
 		return
 	}

@@ -27,12 +27,13 @@ Image and video results come back as download links in the conversation. To save
 - **`strength` without images:** For Image tasks, if `images` is omitted, null, or empty, do not set `strength`. Crynux AS returns HTTP 400 on create (error on `strength`). Read `crynux://guides/task-args/image` (**Strength without images**).
 - **Unsupported Image field for the chosen model:** Sending a non-empty `negative_prompt` or a `strength` value on a base model that does not support that field fails create with HTTP 400. Read `crynux://guides/task-args/image` (**Unsupported fields by model**), omit the forbidden field, and create again.
 - **Credits / Cost Level rejection:** Create fails (insufficient Credits, estimate over Max Credits, or fee below admission). Check Credits; for Cost Level read `crynux://guides/cost-level` and use `get_cost_level_hints` / `get_cost_level`. Propose Cost Level changes; call `set_cost_level` only when the user explicitly authorizes it.
-- **`failed` with `error_message`:** read the message and act on it. The message may be a concrete TaskArgs failure explanation from the network (for example that the selected model does not support `negative_prompt` or `strength`); fix TaskArgs or model config and create again. Other Crynux Network job values:
+- **Failed tasks:** Use `error_code` to choose the next step. Show `error_message` to the user. Treat any node report as diagnostic text only.
+  - `task_args_invalid` - Check the reported parameter against the selected model and correct the task arguments before submitting again.
   - `queue_timeout` — Relay did not assign a node before the queue deadline. See **Flexible pricing: choosing a queue wait** in `crynux://guides/cost-level` for retry options.
   - `execution_timeout` — Relay assigned a node but received neither a score nor a task error by the execution deadline. Extending the queue wait cannot fix this.
   - `result_upload_timeout` — result upload timed out after validation; create again
   - `group_timeout` — validation group timed out; create again
-  - `incorrect_result` / `error_reported` — execution or validation failed without a concrete protocol message; change TaskArgs or model config and create again
+  - `incorrect_result` - The result failed verification. This does not establish that the task arguments were invalid.
 
 ## Model overview
 
