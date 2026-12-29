@@ -135,7 +135,7 @@ func ApplyLLMExecutionToTaskArgsJSON(taskArgsJSON string, sel ModelExecutionSele
 	if err != nil {
 		return "", err
 	}
-	payload["version"] = models.GPTTaskArgsVersion
+	payload["version"] = config.GetConfig().TaskVersions.LLM
 	applyLLMExecution(payload, sel)
 	out, err := json.Marshal(payload)
 	if err != nil {
@@ -357,7 +357,7 @@ func resolveDiffusionModelExecution(
 	}
 	if taskType == models.TaskTypeImage {
 		if version, ok := payload["version"].(string); !ok || version == "" {
-			payload["version"] = models.GPTTaskArgsVersion
+			payload["version"] = config.GetConfig().TaskVersions.Image
 		}
 	}
 	minVRAM := config.GetConfig().LLM.DefaultVramLimit

@@ -124,6 +124,12 @@ type AppConfig struct {
 		} `mapstructure:"referral"`
 	} `mapstructure:"credits"`
 
+	TaskVersions struct {
+		LLM   string `mapstructure:"llm"`
+		Image string `mapstructure:"image"`
+		Video string `mapstructure:"video"`
+	} `mapstructure:"task_versions"`
+
 	TaskSchema struct {
 		StableDiffusionInference    string `mapstructure:"stable_diffusion_inference"`
 		GPTInference                string `mapstructure:"gpt_inference"`

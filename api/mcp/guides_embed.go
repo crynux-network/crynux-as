@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"crynux_as/config"
 	"embed"
 	"fmt"
 	"strings"
@@ -38,7 +39,12 @@ func readGuideFile(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read guide %s: %w", path, err)
 	}
-	return string(body), nil
+	versions := config.GetConfig().TaskVersions
+	return strings.NewReplacer(
+		"{{llm_version}}", versions.LLM,
+		"{{image_version}}", versions.Image,
+		"{{video_version}}", versions.Video,
+	).Replace(string(body)), nil
 }
 
 func renderPromptTemplate(name, userRequest string) (string, error) {

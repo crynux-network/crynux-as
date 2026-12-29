@@ -1,6 +1,7 @@
 package llmadapter
 
 import (
+	"crynux_as/config"
 	"crynux_as/models"
 	"encoding/json"
 	"fmt"
@@ -304,7 +305,7 @@ func BuildResponsesTaskArgsWithHistory(req ResponsesRequest, history []models.Me
 	}
 
 	taskArgs := models.GPTTaskArgs{
-		Version:            models.GPTTaskArgsVersion,
+		Version:            config.GetConfig().TaskVersions.LLM,
 		Model:              req.Model,
 		Messages:           messages,
 		Tools:              req.Tools,

@@ -217,7 +217,7 @@ Which checkpoint and quant to pick for each video mode and GPU class is listed i
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-TI2V-5B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "A golden retriever runs across a sunny meadow, camera tracking from the side, soft wind in the grass, cinematic natural lighting",
@@ -248,7 +248,7 @@ Which checkpoint and quant to pick for each video mode and GPU class is listed i
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-TI2V-5B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "The yellow sun slowly rises over a calm blue lake, gentle ripples on the water, soft morning mist, smooth camera push-in",
@@ -282,7 +282,7 @@ Prefer about 480p landscape (for example `832x480`) on 24 GB.
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.1-FLF2V-14B-720P-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "Smooth continuous motion between the first and last frames, cinematic lighting",
@@ -317,7 +317,7 @@ Do not use this A14B stack on 24 GB.
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-T2V-A14B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "Two anthropomorphic cats in comfy boxing gear fight on a spotlighted stage, dynamic camera orbit, cinematic lighting",
@@ -349,7 +349,7 @@ Do not use this A14B stack on 24 GB.
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-I2V-A14B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "The camera slowly pushes in while the subject turns to smile",
@@ -384,7 +384,7 @@ Same checkpoint as I2V-A14B; add `last_image`. On 32 GB you may also keep the 24
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-I2V-A14B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "Smooth continuous motion between the first and last frames, cinematic lighting",
@@ -418,7 +418,7 @@ Same checkpoint as I2V-A14B; add `last_image`. On 32 GB you may also keep the 24
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-T2V-A14B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "Two anthropomorphic cats in comfy boxing gear fight on a spotlighted stage, dynamic camera orbit, cinematic lighting",
@@ -441,7 +441,7 @@ Same checkpoint as I2V-A14B; add `last_image`. On 32 GB you may also keep the 24
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-I2V-A14B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "The camera slowly pushes in while the subject turns to smile",
@@ -465,7 +465,7 @@ Same checkpoint as I2V-A14B; add `last_image`. On 32 GB you may also keep the 24
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "{{video_version}}",
   "base_model": {"name": "Wan-AI/Wan2.2-I2V-A14B-Diffusers"},
   "dtype": "bfloat16",
   "prompt": "Smooth continuous motion between the first and last frames, cinematic lighting",
@@ -492,7 +492,7 @@ With audio. Create with `min_vram` greater than `70` (use `71`). See [Model-spec
 
 ```json
 {
-  "version": "3.8.1",
+  "version": "{{video_version}}",
   "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
   "dtype": "bfloat16",
   "prompt": "integrated_multimodal_description: [Shot 1] A golden retriever runs across a sunny meadow. Soft wind in the grass. A narrator with a calm male voice (S1) says: <d>[English] Morning light finds the trail.</d>\noverall_soundscape: Wind, distant birds, paws on grass, and the spoken line.\nnon_diegetic_music: N/A",
@@ -523,7 +523,7 @@ Same checkpoint, quant, create `min_vram` greater than `70` (use `71`), and H3 c
 
 ```json
 {
-  "version": "3.8.1",
+  "version": "{{video_version}}",
   "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
   "dtype": "bfloat16",
   "prompt": "integrated_multimodal_description: [Shot 1] Photorealistic medium shot, static camera. A barista behind a cafe counter pours espresso from the start frame, then looks up and says with a clear female voice (S1): <d>[English] Your order is ready.</d> Her mouth moves in sync with the line.\noverall_soundscape: Soft cafe room tone, espresso machine hiss, cup on saucer, and her spoken voice.\nnon_diegetic_music: N/A",
@@ -555,7 +555,7 @@ Same checkpoint, quant, create `min_vram` greater than `70` (use `71`), and H3 c
 
 ```json
 {
-  "version": "3.8.1",
+  "version": "{{video_version}}",
   "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
   "dtype": "bfloat16",
   "prompt": "How the reference pictures align with the target video — Picture 1 aligns with the 0.00-second mark; Picture 2 aligns with the 5.17-second mark.\n\nintegrated_multimodal_description: [Shot 1] Photorealistic medium shot, static camera. A barista behind a cafe counter pours espresso, then looks up and says with a clear female voice (S1): <d>[English] Your order is ready.</d> Her mouth moves in sync with the line.\noverall_soundscape: Soft cafe room tone, espresso machine hiss, cup on saucer, and her spoken voice.\nnon_diegetic_music: N/A",
@@ -588,7 +588,7 @@ Same H3 constraints and create `min_vram` greater than `70` (use `71`) as the T2
 
 ```json
 {
-  "version": "3.8.1",
+  "version": "{{video_version}}",
   "base_model": {"name": "MiniMaxAI/MiniMax-H3"},
   "dtype": "bfloat16",
   "prompt": "integrated_multimodal_description: [Shot 1] The person from <Picture 1> stands in the room from <Picture 2>, looks toward the camera, and says with a clear female voice (S1): <d>[English] Welcome in.</d> Her mouth moves in sync with the line.\noverall_soundscape: Soft room tone and her spoken voice.\nnon_diegetic_music: N/A",

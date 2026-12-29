@@ -107,11 +107,15 @@ credits:
         extra_ratio: "0.05"
       - min_purchases: 200
         extra_ratio: "0.10"
+task_versions:
+  llm: "3.8.2"
+  image: "3.8.2"
+  video: "3.8.2"
 task_schema:
-  stable_diffusion_inference: "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/image-task.json"
-  gpt_inference: "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.7.0/schema/gpt-inference-task.json"
-  stable_diffusion_finetune_lora: "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/stable-diffusion-finetune-lora-task.json"
-  video_inference: "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/fce4cc2b0dba97bdd32132dbe4f13d85cb7234c0/schema/video-task.json"
+  stable_diffusion_inference: "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.8.2/schema/image-task.json"
+  gpt_inference: "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.8.2/schema/gpt-inference-task.json"
+  stable_diffusion_finetune_lora: "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.8.2/schema/stable-diffusion-finetune-lora-task.json"
+  video_inference: "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.8.2/schema/video-task.json"
 # Optional type hints and video modes. See model_capabilities.example.json.
 model_capabilities_file: ""
 task_args_rules:

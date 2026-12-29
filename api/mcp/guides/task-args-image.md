@@ -140,7 +140,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.1",
+  "version": "{{image_version}}",
   "base_model": {"name": "Qwen/Qwen-Image-2.1-Turbo", "revision": null},
   "dtype": "bfloat16",
   "prompt": "A product photo of a white ceramic cup on a wooden table",
@@ -176,7 +176,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.1",
+  "version": "{{image_version}}",
   "base_model": {"name": "Qwen/Qwen-Image-2.1", "revision": null},
   "dtype": "bfloat16",
   "prompt": "A product photo of a white ceramic cup on a wooden table",
@@ -205,7 +205,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.1",
+  "version": "{{image_version}}",
   "base_model": {"name": "black-forest-labs/FLUX.2-klein-4B", "revision": null},
   "dtype": "bfloat16",
   "prompt": "A product photo of a white ceramic cup on a wooden table",
@@ -225,7 +225,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.1",
+  "version": "{{image_version}}",
   "base_model": {"name": "Qwen/Qwen-Image-2.1", "revision": null},
   "dtype": "bfloat16",
   "prompt": "A product photo of a white ceramic cup on a wooden table",
@@ -247,7 +247,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.1",
+  "version": "{{image_version}}",
   "base_model": {"name": "Qwen/Qwen-Image-2.1", "revision": null},
   "dtype": "bfloat16",
   "prompt": "A product photo of a white ceramic cup on a wooden table",

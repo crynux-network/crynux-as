@@ -2,7 +2,7 @@ package llmadapter
 
 import (
 	"bytes"
-	"crynux_as/models"
+	"crynux_as/config"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -355,7 +355,7 @@ func encodeImagesBase64(png []byte) string {
 // BuildImagesGenerationsTaskArgs builds Image TaskArgs JSON for Bridge.
 func BuildImagesGenerationsTaskArgs(req ImagesGenerationsRequest) (string, error) {
 	payload := map[string]any{
-		"version": models.GPTTaskArgsVersion,
+		"version": config.GetConfig().TaskVersions.Image,
 		"base_model": map[string]any{
 			"name": req.Model,
 		},

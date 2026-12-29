@@ -30,7 +30,9 @@ Deposit scan and conversion rules are specified in [deposit-processing.md](./dep
 
 The optional `model_capabilities_file` points to a JSON file loaded at startup. An empty or omitted path disables configured type declarations. See [the example](../config/model_capabilities.example.json). The file MUST contain a `models` array with a Hugging Face repository `id` and a `type` of `llm`, `sd`, or `video` per entry. IDs MUST be unique after trimming and lowercasing. Only video entries MAY declare `generation_modes`. When present it MUST be a nonempty array of distinct values from `t2v`, `i2v`, `flf2v`, `keyframes`, `r2v`, `v2v`, `animate`, `a2v`. List all supported modes for every execution configuration sharing the ID. Omit the field when coverage is unknown. An unreadable file, invalid entry, or unknown field MUST fail startup. Full Relay loaded-model types take precedence over configured types. See [Task Creation](raw-task-api.md#task-creation).
 
-## Task Schema
+## Task Versions and Schemas
+
+`task_versions.llm`, `task_versions.image`, and `task_versions.video` MUST each specify a numeric major.minor.patch version. AS MUST use the corresponding value for generated TaskArgs and remote MCP examples. Raw requests retain explicit versions. Image requests without a version use `task_versions.image` before schema validation.
 
 `task_schema.stable_diffusion_inference`, `task_schema.gpt_inference`, `task_schema.stable_diffusion_finetune_lora`, and `task_schema.video_inference` MUST be present schema URLs used to validate Raw TaskArgs before Credits reservation.
 

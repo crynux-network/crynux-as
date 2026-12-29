@@ -1,6 +1,7 @@
 package llmadapter
 
 import (
+	"crynux_as/config"
 	"crynux_as/models"
 	"encoding/json"
 	"fmt"
@@ -269,7 +270,7 @@ func BuildChatCompletionsTaskArgs(body []byte, defaultMaxTokens int) (taskArgsJS
 
 	hasDtype, dtype := parseRequestDtype(raw)
 	taskArgs := models.GPTTaskArgs{
-		Version:            models.GPTTaskArgsVersion,
+		Version:            config.GetConfig().TaskVersions.LLM,
 		Model:              req.Model,
 		Messages:           messages,
 		Tools:              tools,

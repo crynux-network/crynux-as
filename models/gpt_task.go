@@ -46,8 +46,6 @@ func ParseConcreteDType(raw string) (DType, error) {
 	}
 }
 
-const GPTTaskArgsVersion = "3.7.1"
-
 type ToolCall struct {
 	Id       string       `json:"id"`
 	Type     string       `json:"type"`

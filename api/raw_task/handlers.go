@@ -398,6 +398,24 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	if !json.Valid([]byte(request.TaskArgs)) {
 		return nil, errors.New("task_args must be valid JSON")
 	}
+	if taskType == models.TaskTypeImage {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(request.TaskArgs), &fields); err != nil || fields == nil {
+			return nil, errors.New("image task_args must be an object")
+		}
+		if _, ok := fields["version"]; !ok {
+			version, err := json.Marshal(config.GetConfig().TaskVersions.Image)
+			if err != nil {
+				return nil, err
+			}
+			fields["version"] = version
+			encoded, err := json.Marshal(fields)
+			if err != nil {
+				return nil, err
+			}
+			request.TaskArgs = string(encoded)
+		}
+	}
 	if err := validateRawTaskArgsSchema(request.TaskArgs, taskType); err != nil {
 		return nil, err
 	}

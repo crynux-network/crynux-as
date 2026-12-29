@@ -16,20 +16,29 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/spf13/viper"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-const testVideoSchemaURL = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/heads/main/schema/video-task.json"
+func configureTestSchemas(t *testing.T, cfg *config.AppConfig) {
+	t.Helper()
+	v := viper.New()
+	v.SetConfigFile("../../config/config.example.yml")
+	if err := v.ReadInConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.UnmarshalKey("task_schema", &cfg.TaskSchema); err != nil {
+		t.Fatal(err)
+	}
+	cfg.TaskVersions.Image = "4.2.1"
+}
 
 func setupRawPrepareEnv(t *testing.T, loadedRows []map[string]any) {
 	t.Helper()
 	cfg := &config.AppConfig{}
-	cfg.TaskSchema.GPTInference = "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.7.0/schema/gpt-inference-task.json"
-	cfg.TaskSchema.StableDiffusionInference = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/image-task.json"
-	cfg.TaskSchema.StableDiffusionFinetuneLora = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/stable-diffusion-finetune-lora-task.json"
-	cfg.TaskSchema.VideoInference = testVideoSchemaURL
+	configureTestSchemas(t, cfg)
 	cfg.LLM.DefaultVramLimit = 24
 	cfg.LLM.MinCatalogOnDiskNodeCount = 1
 	cfg.LLM.CreditsPerGwei = "1"
@@ -250,10 +259,7 @@ func TestPrepareTaskRejectsClientTaskFee(t *testing.T) {
 
 func TestPrepareTaskRejectsRequiredGPU(t *testing.T) {
 	cfg := &config.AppConfig{}
-	cfg.TaskSchema.GPTInference = "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.7.0/schema/gpt-inference-task.json"
-	cfg.TaskSchema.StableDiffusionInference = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/image-task.json"
-	cfg.TaskSchema.StableDiffusionFinetuneLora = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/stable-diffusion-finetune-lora-task.json"
-	cfg.TaskSchema.VideoInference = testVideoSchemaURL
+	configureTestSchemas(t, cfg)
 	config.SetConfigForTest(cfg)
 	t.Cleanup(func() {
 		config.SetConfigForTest(nil)
@@ -367,6 +373,20 @@ func TestPrepareTaskImageAutoPersistsResolvedTaskArgs(t *testing.T) {
 	}
 	if prepared.minVram == nil || *prepared.minVram != 18 {
 		t.Fatalf("minVram = %#v", prepared.minVram)
+	}
+}
+
+func TestPrepareImageDefaultsVersionBeforeValidation(t *testing.T) {
+	setupRawPrepareEnv(t, []map[string]any{testImageLoadedRow("org/image", "bfloat16", nil, nil, 18)})
+	kind := models.TaskTypeImage
+	prepared, err := prepareTask(context.Background(), testRawImageProject(), CreateTaskRequest{
+		TaskType: &kind, TaskArgs: `{"base_model":{"name":"org/image"},"prompt":"a cat","dtype":"bfloat16","task_config":{"image_width":1024,"image_height":1024,"steps":40,"num_images_per_prompt":1}}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prepared.taskArgs, `"version":"4.2.1"`) {
+		t.Fatal(prepared.taskArgs)
 	}
 }
 
@@ -561,10 +581,7 @@ func setupRawCreateRejectDB(t *testing.T) *gorm.DB {
 func TestCreateTaskModelNotReadyReturns400WithHeldJob(t *testing.T) {
 	db := setupRawCreateRejectDB(t)
 	cfg := &config.AppConfig{}
-	cfg.TaskSchema.GPTInference = "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.7.0/schema/gpt-inference-task.json"
-	cfg.TaskSchema.StableDiffusionInference = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/image-task.json"
-	cfg.TaskSchema.StableDiffusionFinetuneLora = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/stable-diffusion-finetune-lora-task.json"
-	cfg.TaskSchema.VideoInference = testVideoSchemaURL
+	configureTestSchemas(t, cfg)
 	cfg.LLM.DefaultVramLimit = 24
 	cfg.LLM.MinCatalogOnDiskNodeCount = 1
 	cfg.LLM.CreditsPerGwei = "1"
@@ -682,10 +699,7 @@ func TestCreateTaskModelNotReadyReturns400WithHeldJob(t *testing.T) {
 func TestBatchCreateReturns400WhenAnyItemHasError(t *testing.T) {
 	db := setupRawCreateRejectDB(t)
 	cfg := &config.AppConfig{}
-	cfg.TaskSchema.GPTInference = "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.7.0/schema/gpt-inference-task.json"
-	cfg.TaskSchema.StableDiffusionInference = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/image-task.json"
-	cfg.TaskSchema.StableDiffusionFinetuneLora = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/stable-diffusion-finetune-lora-task.json"
-	cfg.TaskSchema.VideoInference = testVideoSchemaURL
+	configureTestSchemas(t, cfg)
 	cfg.LLM.LoadedModelsRefreshInterval = 1800
 	config.SetConfigForTest(cfg)
 	t.Cleanup(func() {
@@ -834,10 +848,7 @@ func TestDownloadVideoReturnsStoredMP4(t *testing.T) {
 func TestCreateTaskRejectsRequiredGPUWithoutCallRecord(t *testing.T) {
 	db := setupRawCreateRejectDB(t)
 	cfg := &config.AppConfig{}
-	cfg.TaskSchema.GPTInference = "https://raw.githubusercontent.com/crynux-network/gpt-task/refs/tags/v3.7.0/schema/gpt-inference-task.json"
-	cfg.TaskSchema.StableDiffusionInference = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/image-task.json"
-	cfg.TaskSchema.StableDiffusionFinetuneLora = "https://raw.githubusercontent.com/crynux-network/stable-diffusion-task/refs/tags/v3.7.1/schema/stable-diffusion-finetune-lora-task.json"
-	cfg.TaskSchema.VideoInference = testVideoSchemaURL
+	configureTestSchemas(t, cfg)
 	config.SetConfigForTest(cfg)
 	t.Cleanup(func() {
 		config.SetConfigForTest(nil)

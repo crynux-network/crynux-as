@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -265,6 +266,13 @@ func checkHuggingFaceConfig() error {
 }
 
 func checkTaskSchemaConfig() error {
+	versions := appConfig.TaskVersions
+	valid := regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	for kind, version := range map[string]string{"llm": versions.LLM, "image": versions.Image, "video": versions.Video} {
+		if !valid.MatchString(version) {
+			return fmt.Errorf("task_versions.%s must be a major.minor.patch version", kind)
+		}
+	}
 	schema := appConfig.TaskSchema
 	if strings.TrimSpace(schema.StableDiffusionInference) == "" {
 		return errors.New("task_schema.stable_diffusion_inference is not set")

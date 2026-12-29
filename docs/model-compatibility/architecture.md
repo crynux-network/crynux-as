@@ -26,7 +26,7 @@ When AS parses, rewrites, persists, catalogs, or forwards `quantization_config`,
 
 After JSON Schema validation and execution-parameter completion, and before Credits reservation, AS MUST validate the final TaskArgs `quantization_config` for worker compatibility. When `quantization_config` is absent or null, that check MUST pass. For Image and Video tasks, `quant_method` MUST be `bitsandbytes`. For LLM tasks, `quant_method` MUST be `bitsandbytes` or `fp8`. When `quant_method` is `bitsandbytes`, AS MUST reject unknown `quant_kwargs` keys, MUST require exactly one of `load_in_4bit` or `load_in_8bit` to be true, MUST require `llm_int8_threshold` (when present) to be a JSON number whose literal includes a fractional part or exponent (for example `6.0`, not `6`), MUST reject `llm_int8_enable_fp32_cpu_offload` or `llm_int8_has_fp16_weight` set to true, and MUST restrict `bnb_4bit_quant_type`, `bnb_4bit_compute_dtype`, and `bnb_4bit_quant_storage` to the values accepted by Crynux BitsAndBytes profiles. A failure MUST return HTTP 400 and MUST NOT reserve Credits or create a job.
 
-The required task version MUST be `3.7.1`. Relay MUST dispatch the task only to a node whose runner version has major version `3` and minor and patch version not lower than `3.7.1`. Canonical LLM TaskArgs MUST include `version` set to `3.7.1`. Quantization MUST use `quantization_config` and MUST NOT use `quantize_bits`.
+Canonical LLM TaskArgs MUST set `version` to the configured `task_versions.llm`. Relay MUST select a runner with the same major version and a (minor, patch) pair greater than or equal to the requested pair. Quantization MUST use `quantization_config` and MUST NOT use `quantize_bits`.
 
 ## Raw Output Conversion
 

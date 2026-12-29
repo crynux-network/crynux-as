@@ -130,7 +130,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.0",
+  "version": "{{llm_version}}",
   "model": "Qwen/Qwen3.5-9B",
   "dtype": "bfloat16",
   "messages": [{"role": "user", "content": "Say hello in one sentence."}],
@@ -144,7 +144,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.0",
+  "version": "{{llm_version}}",
   "model": "Qwen/Qwen3.8-27B",
   "dtype": "bfloat16",
   "messages": [{"role": "user", "content": "Say hello in one sentence."}],
@@ -166,7 +166,7 @@ Which model and quant to pick for each GPU class is listed in `crynux://guides/v
 
 ```json
 {
-  "version": "3.7.0",
+  "version": "{{llm_version}}",
   "model": "Qwen/Qwen3.8-27B",
   "dtype": "bfloat16",
   "messages": [{"role": "user", "content": "Say hello in one sentence."}],
@@ -182,7 +182,7 @@ Use `min_vram=80` or `min_vram=95`.
 
 ```json
 {
-  "version": "3.7.0",
+  "version": "{{llm_version}}",
   "model": "Qwen/Qwen3.8-27B",
   "dtype": "bfloat16",
   "messages": [{"role": "user", "content": "Say hello in one sentence."}],
@@ -206,7 +206,7 @@ Use the quantized Hub repo as `model` and set `quantization_config` to `null`. L
 
 ```json
 {
-  "version": "3.7.0",
+  "version": "{{llm_version}}",
   "model": "mattbucci/Qwen3.8-27B-AWQ",
   "dtype": "bfloat16",
   "messages": [{"role": "user", "content": "Say hello in one sentence."}],

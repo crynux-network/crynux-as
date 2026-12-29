@@ -78,6 +78,7 @@ func testVideoRow(model, dtype string, quant any, components map[string]any, lor
 func refreshTestLoadedModels(t *testing.T, minCatalogOnDisk uint64, defaultVram uint64, rows ...map[string]any) {
 	t.Helper()
 	cfg := &config.AppConfig{}
+	cfg.TaskVersions.Image = "4.2.1"
 	cfg.LLM.MinCatalogOnDiskNodeCount = minCatalogOnDisk
 	cfg.LLM.DefaultVramLimit = defaultVram
 	config.SetConfigForTest(cfg)

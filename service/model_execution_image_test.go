@@ -1,6 +1,7 @@
 package service
 
 import (
+	"crynux_as/config"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -503,12 +504,16 @@ func TestResolveImagePreservesClientVersionAndDefaultsWhenMissing(t *testing.T) 
 	}
 
 	payload, _ = applyImage(t, plainImageTaskArgs, "org/image")
-	if payload["version"] != "3.7.1" {
-		t.Fatalf("missing version = %#v, want default 3.7.1", payload["version"])
+	if payload["version"] != "4.2.1" {
+		t.Fatalf("missing version = %#v, want default 4.2.1", payload["version"])
 	}
 }
 
 func TestApplyLLMExecutionPreservesInt8ThresholdFloatLiteral(t *testing.T) {
+	cfg := &config.AppConfig{}
+	cfg.TaskVersions.LLM = "4.1.2"
+	config.SetConfigForTest(cfg)
+	t.Cleanup(func() { config.SetConfigForTest(nil) })
 	taskArgs := `{
 		"model": "org/llm",
 		"messages": [{"role": "user", "content": "hi"}],

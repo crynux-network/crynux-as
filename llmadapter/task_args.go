@@ -1,6 +1,7 @@
 package llmadapter
 
 import (
+	"crynux_as/config"
 	"crynux_as/models"
 	"encoding/json"
 	"strings"
@@ -63,7 +64,7 @@ func messageContentBlocks(content any) ([]models.MessageContentBlock, bool, erro
 func buildLLMTaskArgsPayload(args models.GPTTaskArgs, messages any, seed *int) llmTaskArgsPayload {
 	version := args.Version
 	if version == "" {
-		version = models.GPTTaskArgsVersion
+		version = config.GetConfig().TaskVersions.LLM
 	}
 	return llmTaskArgsPayload{
 		Version:            version,
