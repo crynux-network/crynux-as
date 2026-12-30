@@ -32,7 +32,7 @@ The optional `model_capabilities_file` points to a JSON file loaded at startup. 
 
 ## Task Versions and Schemas
 
-`task_versions.llm`, `task_versions.image`, and `task_versions.video` MUST each specify a numeric major.minor.patch version. AS MUST use the corresponding value for generated TaskArgs and remote MCP examples. Raw requests retain explicit versions. Image requests without a version use `task_versions.image` before schema validation.
+`task_versions.llm`, `task_versions.image`, and `task_versions.video` MUST each specify a numeric major.minor.patch version. AS MUST use the corresponding value for generated TaskArgs and remote MCP examples. Raw requests retain explicit versions. Before schema validation, AS MUST fill in a missing `task_args.version` using the configured version for the requested task type.
 
 `task_schema.stable_diffusion_inference`, `task_schema.gpt_inference`, `task_schema.stable_diffusion_finetune_lora`, and `task_schema.video_inference` MUST be present schema URLs used to validate Raw TaskArgs before Credits reservation.
 

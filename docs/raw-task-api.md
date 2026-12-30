@@ -46,7 +46,7 @@ JSON request errors MUST include `error.type`, `error.code` and `error.message`.
 }
 ```
 
-`task_type` MUST be `0` for an Image task, `1` for an LLM task, or `3` for a Video task. Any other value, including `2`, MUST be rejected with HTTP 400. `task_args` MUST be a JSON string valid for the selected task type. The task runner version MUST be `task_args.version` and MUST be preserved unchanged for LLM, Image, and Video Raw tasks.
+`task_type` MUST be `0` for an Image task, `1` for an LLM task, or `3` for a Video task. Any other value, including `2`, MUST be rejected with HTTP 400. `task_args` MUST be a JSON string valid for the selected task type. For estimates, single submissions, and each item in a batch, AS MUST preserve an explicit `task_args.version`. If omitted, AS MUST set it before schema validation from `task_versions.image` for type `0`, `task_versions.llm` for type `1`, or `task_versions.video` for type `3`.
 
 The request MAY include optional `queue_timeout` as an unsigned integer number of seconds. When present, the value MUST be greater than zero. AS MUST persist it on the job and MUST forward it to Bridge as raw task `queue_timeout`. When omitted, AS MUST omit the field so Relay applies its configured default queue wait. `queue_timeout` MUST NOT be placed inside `task_args` and MUST NOT change Cost Level or Credits estimation.
 

@@ -319,6 +319,35 @@ func validateRawTaskType(taskType models.TaskType) error {
 	}
 }
 
+func defaultRawTaskVersion(taskType models.TaskType, args string) (string, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(args), &fields); err != nil || fields == nil {
+		return "", errors.New("task_args must be a JSON object")
+	}
+	if _, ok := fields["version"]; ok {
+		return args, nil
+	}
+	versions := config.GetConfig().TaskVersions
+	var version string
+	switch taskType {
+	case models.TaskTypeImage:
+		version = versions.Image
+	case models.TaskTypeLLM:
+		version = versions.LLM
+	case models.TaskTypeVideo:
+		version = versions.Video
+	default:
+		return "", service.RequestError("invalid_task_type")
+	}
+	encoded, err := json.Marshal(version)
+	if err != nil {
+		return "", err
+	}
+	fields["version"] = encoded
+	data, err := json.Marshal(fields)
+	return string(data), err
+}
+
 func validateRawTaskArgsSchema(taskArgs string, taskType models.TaskType) error {
 	validationErr, err := models.ValidateTaskArgsJsonStr(taskArgs, taskType)
 	if err != nil {
@@ -368,27 +397,11 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	if len(request.TaskFee) > 0 {
 		return nil, service.ValidationError("invalid_parameter", "task_fee is managed by Crynux AS and must not be provided")
 	}
-	if !json.Valid([]byte(request.TaskArgs)) {
-		return nil, errors.New("task_args must be valid JSON")
+	args, err := defaultRawTaskVersion(taskType, request.TaskArgs)
+	if err != nil {
+		return nil, err
 	}
-	if taskType == models.TaskTypeImage {
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(request.TaskArgs), &fields); err != nil || fields == nil {
-			return nil, errors.New("image task_args must be an object")
-		}
-		if _, ok := fields["version"]; !ok {
-			version, err := json.Marshal(config.GetConfig().TaskVersions.Image)
-			if err != nil {
-				return nil, err
-			}
-			fields["version"] = version
-			encoded, err := json.Marshal(fields)
-			if err != nil {
-				return nil, err
-			}
-			request.TaskArgs = string(encoded)
-		}
-	}
+	request.TaskArgs = args
 	if err := validateRawTaskArgsSchema(request.TaskArgs, taskType); err != nil {
 		return nil, err
 	}

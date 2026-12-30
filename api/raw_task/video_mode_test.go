@@ -52,7 +52,7 @@ func TestVideoModeBeforeBilling(t *testing.T) {
 		t.Fatal(err)
 	}
 	kind := models.TaskTypeVideo
-	req := CreateTaskRequest{TaskType: &kind, TaskArgs: `{"version":"3.8.0","base_model":{"name":"Org/Video"},"prompt":"test","task_config":{"width":832,"height":480,"steps":10,"num_frames":33}}`}
+	req := CreateTaskRequest{TaskType: &kind, TaskArgs: `{"base_model":{"name":"Org/Video"},"prompt":"test","task_config":{"width":832,"height":480,"steps":10,"num_frames":33}}`}
 	ctx := context.Background()
 	const mismatch = "does not support t2v"
 	if _, err := EstimateForProject(ctx, p, req); err == nil || !strings.Contains(err.Error(), mismatch) {

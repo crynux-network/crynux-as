@@ -33,6 +33,8 @@ func configureTestSchemas(t *testing.T, cfg *config.AppConfig) {
 		t.Fatal(err)
 	}
 	cfg.TaskVersions.Image = "4.2.1"
+	cfg.TaskVersions.LLM = "4.2.2"
+	cfg.TaskVersions.Video = "4.2.3"
 }
 
 func setupRawPrepareEnv(t *testing.T, loadedRows []map[string]any) {
@@ -376,17 +378,27 @@ func TestPrepareTaskImageAutoPersistsResolvedTaskArgs(t *testing.T) {
 	}
 }
 
-func TestPrepareImageDefaultsVersionBeforeValidation(t *testing.T) {
-	setupRawPrepareEnv(t, []map[string]any{testImageLoadedRow("org/image", "bfloat16", nil, nil, 18)})
-	kind := models.TaskTypeImage
-	prepared, err := prepareTask(context.Background(), testRawImageProject(), CreateTaskRequest{
-		TaskType: &kind, TaskArgs: `{"base_model":{"name":"org/image"},"prompt":"a cat","dtype":"bfloat16","task_config":{"image_width":1024,"image_height":1024,"steps":40,"num_images_per_prompt":1}}`,
+func TestPrepareDefaultsVersionBeforeValidation(t *testing.T) {
+	setupRawPrepareEnv(t, []map[string]any{
+		testImageLoadedRow("org/image", "bfloat16", nil, nil, 18),
+		testLLMLoadedRow("org/llm", "float16", 20),
+		testVideoLoadedRow("org/video", "float16", 32, 2),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(prepared.taskArgs, `"version":"4.2.1"`) {
-		t.Fatal(prepared.taskArgs)
+	for _, tc := range []struct {
+		kind       models.TaskType
+		args, want string
+	}{
+		{models.TaskTypeImage, `{"base_model":{"name":"org/image"},"prompt":"a cat","dtype":"bfloat16","task_config":{"image_width":1024,"image_height":1024,"steps":40,"num_images_per_prompt":1}}`, "4.2.1"},
+		{models.TaskTypeLLM, `{"model":"org/llm","messages":[{"role":"user","content":"hi"}]}`, "4.2.2"},
+		{models.TaskTypeVideo, `{"base_model":{"name":"org/video"},"prompt":"a cat","task_config":{"width":832,"height":480,"num_frames":33,"steps":10}}`, "4.2.3"},
+	} {
+		prepared, err := prepareTask(context.Background(), testRawImageProject(), CreateTaskRequest{TaskType: &tc.kind, TaskArgs: tc.args})
+		if err != nil {
+			t.Fatalf("type %d: %v", tc.kind, err)
+		}
+		if got := decodePreparedTaskArgs(t, prepared)["version"]; got != tc.want {
+			t.Fatalf("type %d: version=%v, want %s", tc.kind, got, tc.want)
+		}
 	}
 }
 
