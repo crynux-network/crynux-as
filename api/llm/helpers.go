@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"crynux_as/api/tools"
 	"crynux_as/service"
 	"errors"
 	"net/http"
@@ -8,44 +9,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func writeClientError(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{
-		"error": gin.H{
-			"message": message,
-			"type":    "invalid_request_error",
-		},
-	})
-}
-
 func writeModelNotReadyError(c *gin.Context, extra gin.H) {
-	body := gin.H{
-		"error": gin.H{
-			"message": service.ModelNotReadyMessage(),
-			"type":    "invalid_request_error",
-			"code":    "model_not_ready",
-			"param":   "model",
-		},
-	}
-	for key, value := range extra {
-		body[key] = value
-	}
-	c.JSON(http.StatusBadRequest, body)
+	tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("model_not_ready"), extra)
 }
 
 func writeRequestBodyReadError(c *gin.Context, err error) {
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
-		writeClientError(c, http.StatusRequestEntityTooLarge, "request body too large")
+		tools.WriteAPIError(c, http.StatusRequestEntityTooLarge, service.RequestError("request_too_large"), nil)
 		return
 	}
-	writeClientError(c, http.StatusBadRequest, "failed to read request body")
+	tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("invalid_request_body"), nil)
 }
 
 func writeServerError(c *gin.Context) {
-	c.JSON(http.StatusInternalServerError, gin.H{
-		"error": gin.H{
-			"message": "internal server error",
-			"type":    "server_error",
-		},
-	})
+	tools.WriteAPIError(c, http.StatusInternalServerError, service.RequestError("internal_server_error"), nil)
 }

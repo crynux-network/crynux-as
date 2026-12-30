@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -36,7 +37,7 @@ func TestWriteModelNotReadyErrorShape(t *testing.T) {
 		t.Fatalf("error=%v", errObj)
 	}
 	msg, _ := errObj["message"].(string)
-	if msg == "" || msg[:10] != "This model" {
+	if !strings.HasPrefix(msg, "Your task was submitted successfully.") {
 		t.Fatalf("message=%q", msg)
 	}
 }

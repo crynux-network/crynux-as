@@ -2,6 +2,7 @@ package raw_task
 
 import (
 	"crynux_as/models"
+	"crynux_as/service"
 	"encoding/json"
 	"time"
 )
@@ -40,10 +41,10 @@ type BatchCreateRequest struct {
 }
 
 type BatchCreateItem struct {
-	Index        int       `json:"index"`
-	ClientTask   *TaskView `json:"client_task,omitempty"`
-	Error        string    `json:"error,omitempty"`
-	ClientTaskID *uint     `json:"client_task_id,omitempty"`
+	Index        int               `json:"index"`
+	ClientTask   *TaskView         `json:"client_task,omitempty"`
+	Error        *service.APIError `json:"error,omitempty"`
+	ClientTaskID *uint             `json:"client_task_id,omitempty"`
 }
 
 type BatchStatusRequest struct {
@@ -51,9 +52,9 @@ type BatchStatusRequest struct {
 }
 
 type BatchStatusItem struct {
-	ClientTaskID uint      `json:"client_task_id"`
-	ClientTask   *TaskView `json:"client_task,omitempty"`
-	Error        string    `json:"error,omitempty"`
+	ClientTaskID uint              `json:"client_task_id"`
+	ClientTask   *TaskView         `json:"client_task,omitempty"`
+	Error        *service.APIError `json:"error,omitempty"`
 }
 
 type BatchAbortRequest struct {
@@ -61,9 +62,9 @@ type BatchAbortRequest struct {
 }
 
 type BatchAbortItem struct {
-	ClientTaskID uint      `json:"client_task_id"`
-	ClientTask   *TaskView `json:"client_task,omitempty"`
-	Error        string    `json:"error,omitempty"`
+	ClientTaskID uint              `json:"client_task_id"`
+	ClientTask   *TaskView         `json:"client_task,omitempty"`
+	Error        *service.APIError `json:"error,omitempty"`
 }
 
 type preparedTask struct {

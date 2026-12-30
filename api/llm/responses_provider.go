@@ -20,7 +20,7 @@ import (
 func CreateResponse(c *gin.Context) {
 	project := GetProject(c)
 	if project == nil {
-		writeAuthError(c, "unauthorized")
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 	body, err := io.ReadAll(c.Request.Body)

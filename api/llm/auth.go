@@ -5,6 +5,7 @@ import (
 	"crynux_as/api/tools"
 	"crynux_as/config"
 	"crynux_as/models"
+	"crynux_as/service"
 	"crynux_as/utils"
 	"errors"
 	"net/http"
@@ -30,7 +31,7 @@ func projectAuthMiddleware(usePathKey bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		endpointToken := c.Param("endpoint_token")
 		if endpointToken == "" {
-			writeAuthError(c, "missing endpoint token")
+			writeAuthError(c, "invalid_credentials")
 			c.Abort()
 			return
 		}
@@ -45,7 +46,7 @@ func projectAuthMiddleware(usePathKey bool) gin.HandlerFunc {
 				token = strings.TrimSpace(strings.TrimPrefix(authHeader, prefix))
 			}
 			if token == "" {
-				writeAuthError(c, "missing or invalid authorization header")
+				writeAuthError(c, "invalid_credentials")
 				c.Abort()
 				return
 			}
@@ -60,22 +61,18 @@ func projectAuthMiddleware(usePathKey bool) gin.HandlerFunc {
 			Where("endpoint_token = ?", endpointToken).
 			First(&project).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				writeAuthError(c, "invalid endpoint token or credentials")
+				writeAuthError(c, "invalid_credentials")
 				c.Abort()
 				return
 			}
 			log.Errorf("Error loading project by endpoint token: %v", err)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-				"error": gin.H{
-					"message": "internal server error",
-					"type":    "server_error",
-				},
-			})
+			c.Abort()
+			writeServerError(c)
 			return
 		}
 
 		if project.Status != models.ProjectStatusActive {
-			writeAuthError(c, "project is disabled")
+			writeAuthError(c, "project_disabled")
 			c.Abort()
 			return
 		}
@@ -87,14 +84,14 @@ func projectAuthMiddleware(usePathKey bool) gin.HandlerFunc {
 		}
 
 		if usePathKey {
-			writeAuthError(c, "invalid endpoint token or credentials")
+			writeAuthError(c, "invalid_credentials")
 			c.Abort()
 			return
 		}
 
 		claims, err := tools.ValidateToken(token)
 		if err != nil {
-			writeAuthError(c, "invalid endpoint token or credentials")
+			writeAuthError(c, "invalid_credentials")
 			c.Abort()
 			return
 		}
@@ -102,22 +99,18 @@ func projectAuthMiddleware(usePathKey bool) gin.HandlerFunc {
 		user, err := models.FindUserByAddress(dbCtx, db, claims.Address)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				writeAuthError(c, "invalid endpoint token or credentials")
+				writeAuthError(c, "invalid_credentials")
 				c.Abort()
 				return
 			}
 			log.Errorf("Error loading user for project JWT auth: %v", err)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-				"error": gin.H{
-					"message": "internal server error",
-					"type":    "server_error",
-				},
-			})
+			c.Abort()
+			writeServerError(c)
 			return
 		}
 
 		if user.ID != project.UserID {
-			writeAuthError(c, "invalid endpoint token or credentials")
+			writeAuthError(c, "invalid_credentials")
 			c.Abort()
 			return
 		}
@@ -136,11 +129,6 @@ func GetProject(c *gin.Context) *models.Project {
 	return project
 }
 
-func writeAuthError(c *gin.Context, message string) {
-	c.JSON(http.StatusUnauthorized, gin.H{
-		"error": gin.H{
-			"message": message,
-			"type":    "invalid_request_error",
-		},
-	})
+func writeAuthError(c *gin.Context, code string) {
+	tools.WriteAPIError(c, http.StatusUnauthorized, service.RequestError(code), nil)
 }

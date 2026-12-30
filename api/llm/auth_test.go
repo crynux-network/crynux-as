@@ -172,7 +172,7 @@ func TestProjectAuthDisabledProjectFails(t *testing.T) {
 		t.Fatalf("decode body: %v", err)
 	}
 	errObj, _ := body["error"].(map[string]any)
-	if errObj["message"] != "project is disabled" {
+	if errObj["code"] != "project_disabled" || errObj["message"] != "This project is disabled. Enable it in Crynux AS or use another project." {
 		t.Fatalf("message=%v", errObj["message"])
 	}
 }

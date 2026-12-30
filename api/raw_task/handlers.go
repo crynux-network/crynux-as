@@ -58,7 +58,7 @@ func CreateTask(c *gin.Context) {
 	job, err := createPreparedTask(c.Request.Context(), project, prepared)
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
-			writeError(c, http.StatusPaymentRequired, "insufficient credits balance")
+			writeError(c, http.StatusPaymentRequired, "insufficient_credits")
 			return
 		}
 		writeInternalError(c, err)
@@ -92,41 +92,13 @@ func BatchCreate(c *gin.Context) {
 		return
 	}
 	if len(request.Tasks) == 0 || len(request.Tasks) > maxBatchSize {
-		writeError(c, http.StatusBadRequest, "tasks must contain between 1 and 100 items")
+		writeError(c, http.StatusBadRequest, "invalid_batch_size")
 		return
 	}
-	results := make([]BatchCreateItem, 0, len(request.Tasks))
-	hasError := false
-	for index, item := range request.Tasks {
-		prepared, err := prepareTask(c.Request.Context(), project, item)
-		if err != nil {
-			hasError = true
-			results = append(results, BatchCreateItem{Index: index, Error: err.Error()})
-			continue
-		}
-		job, err := createPreparedTask(c.Request.Context(), project, prepared)
-		if err != nil {
-			hasError = true
-			if errors.Is(err, service.ErrInsufficientBalance) {
-				results = append(results, BatchCreateItem{Index: index, Error: "insufficient credits balance"})
-				continue
-			}
-			results = append(results, BatchCreateItem{Index: index, Error: "failed to create task"})
-			log.Errorf("Create raw task failed for project %d: %v", project.ID, err)
-			continue
-		}
-		if !rawTaskModelReady(prepared) {
-			hasError = true
-			jobID := job.ID
-			results = append(results, BatchCreateItem{
-				Index:        index,
-				Error:        service.ModelNotReadyMessage(),
-				ClientTaskID: &jobID,
-			})
-			continue
-		}
-		view := taskViewFromRequest(c, job)
-		results = append(results, BatchCreateItem{Index: index, ClientTask: &view})
+	results, hasError, err := BatchCreateForProject(c.Request.Context(), project, request.Tasks)
+	if err != nil {
+		writeInternalError(c, err)
+		return
 	}
 	status := http.StatusOK
 	if hasError {
@@ -152,31 +124,20 @@ func rawTaskModelReady(prepared *preparedTask) bool {
 }
 
 func writeModelNotReadyError(c *gin.Context, extra gin.H) {
-	body := gin.H{
-		"error": gin.H{
-			"message": service.ModelNotReadyMessage(),
-			"type":    "invalid_request_error",
-			"code":    "model_not_ready",
-			"param":   "model",
-		},
-	}
-	for key, value := range extra {
-		body[key] = value
-	}
-	c.JSON(http.StatusBadRequest, body)
+	tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("model_not_ready"), extra)
 }
 
 func GetTask(c *gin.Context) {
 	project := llm.GetProject(c)
 	id, err := strconv.ParseUint(c.Param("client_task_id"), 10, 64)
 	if err != nil || id == 0 {
-		writeError(c, http.StatusBadRequest, "invalid client_task_id")
+		writeError(c, http.StatusBadRequest, "invalid_task_id")
 		return
 	}
 	job, err := loadProjectTask(c.Request.Context(), project.ID, uint(id))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			writeError(c, http.StatusNotFound, "task not found")
+			writeError(c, http.StatusNotFound, "task_not_found")
 			return
 		}
 		writeInternalError(c, err)
@@ -189,7 +150,7 @@ func AbortTask(c *gin.Context) {
 	project := llm.GetProject(c)
 	id, err := strconv.ParseUint(c.Param("client_task_id"), 10, 64)
 	if err != nil || id == 0 {
-		writeError(c, http.StatusBadRequest, "invalid client_task_id")
+		writeError(c, http.StatusBadRequest, "invalid_task_id")
 		return
 	}
 	job, err := service.AbortRawTaskJob(c.Request.Context(), config.GetDB(), project.ID, uint(id))
@@ -207,7 +168,7 @@ func BatchAbort(c *gin.Context) {
 		return
 	}
 	if len(request.ClientTaskIDs) == 0 || len(request.ClientTaskIDs) > maxBatchSize {
-		writeError(c, http.StatusBadRequest, "client_task_ids must contain between 1 and 100 items")
+		writeError(c, http.StatusBadRequest, "invalid_batch_size")
 		return
 	}
 	items, err := service.AbortRawTaskJobs(c.Request.Context(), config.GetDB(), project.ID, request.ClientTaskIDs)
@@ -218,7 +179,7 @@ func BatchAbort(c *gin.Context) {
 	results := make([]BatchAbortItem, 0, len(items))
 	for _, item := range items {
 		if item.Error != "" {
-			results = append(results, BatchAbortItem{ClientTaskID: item.ClientTaskID, Error: item.Error})
+			results = append(results, BatchAbortItem{ClientTaskID: item.ClientTaskID, Error: abortItemError(item.Error)})
 			continue
 		}
 		view := taskViewFromRequest(c, item.Job)
@@ -234,7 +195,7 @@ func BatchStatus(c *gin.Context) {
 		return
 	}
 	if len(request.ClientTaskIDs) == 0 || len(request.ClientTaskIDs) > maxBatchSize {
-		writeError(c, http.StatusBadRequest, "client_task_ids must contain between 1 and 100 items")
+		writeError(c, http.StatusBadRequest, "invalid_batch_size")
 		return
 	}
 	unique := make([]uint, 0, len(request.ClientTaskIDs))
@@ -260,7 +221,7 @@ func BatchStatus(c *gin.Context) {
 	for _, id := range request.ClientTaskIDs {
 		job := byID[id]
 		if job == nil {
-			results = append(results, BatchStatusItem{ClientTaskID: id, Error: "task not found"})
+			results = append(results, BatchStatusItem{ClientTaskID: id, Error: service.RequestError("task_not_found")})
 			continue
 		}
 		view := taskViewFromRequest(c, job)
@@ -276,7 +237,7 @@ func DownloadLLM(c *gin.Context) {
 func DownloadImage(c *gin.Context) {
 	index, err := strconv.ParseUint(c.Param("index"), 10, 64)
 	if err != nil {
-		writeError(c, http.StatusBadRequest, "invalid image index")
+		writeError(c, http.StatusBadRequest, "invalid_image_index")
 		return
 	}
 	downloadResult(c, models.TaskTypeImage, index)
@@ -290,26 +251,35 @@ func downloadResult(c *gin.Context, expectedType models.TaskType, index uint64) 
 	project := llm.GetProject(c)
 	id, err := strconv.ParseUint(c.Param("client_task_id"), 10, 64)
 	if err != nil || id == 0 {
-		writeError(c, http.StatusBadRequest, "invalid client_task_id")
+		writeError(c, http.StatusBadRequest, "invalid_task_id")
 		return
 	}
 	job, err := loadProjectTask(c.Request.Context(), project.ID, uint(id))
 	if err != nil {
-		writeError(c, http.StatusNotFound, "task not found")
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			writeInternalError(c, err)
+			return
+		}
+		writeError(c, http.StatusNotFound, "task_not_found")
 		return
 	}
 	if job.TaskType != expectedType {
-		writeError(c, http.StatusBadRequest, "task result type does not match the endpoint")
+		writeError(c, http.StatusBadRequest, "result_type_mismatch")
+		return
+	}
+	if job.Status == models.TaskJobStatusFailed {
+		writeError(c, http.StatusConflict, "task_failed")
 		return
 	}
 	if job.Status != models.TaskJobStatusCompleted || job.BridgeClientTaskID == nil {
-		writeError(c, http.StatusConflict, "task is not successful")
+		writeError(c, http.StatusConflict, "task_not_ready")
 		return
 	}
 	if expectedType == models.TaskTypeVideo {
 		body, err := service.ReadVideoResultMP4(job.ID)
 		if err != nil {
-			writeInternalError(c, err)
+			log.Errorf("Download task result failed: %v", err)
+			writeError(c, http.StatusInternalServerError, "result_download_failed")
 			return
 		}
 		c.Header("Content-Disposition", "attachment; filename=0.mp4")
@@ -321,7 +291,8 @@ func downloadResult(c *gin.Context, expectedType models.TaskType, index uint64) 
 		client := bridge.NewRawTaskClient(cfg.Bridge.BaseURL, cfg.Bridge.APIKey)
 		body, err := client.DownloadLLMResult(c.Request.Context(), *job.BridgeClientTaskID)
 		if err != nil {
-			writeInternalError(c, err)
+			log.Errorf("Download task result failed: %v", err)
+			writeError(c, http.StatusInternalServerError, "result_download_failed")
 			return
 		}
 		c.Header("Content-Disposition", "attachment; filename=0.json")
@@ -330,7 +301,8 @@ func downloadResult(c *gin.Context, expectedType models.TaskType, index uint64) 
 	}
 	body, err := service.ReadImageResultPNG(job.ID, index)
 	if err != nil {
-		writeInternalError(c, err)
+		log.Errorf("Download task result failed: %v", err)
+		writeError(c, http.StatusInternalServerError, "result_download_failed")
 		return
 	}
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%d.png", index))
@@ -350,7 +322,8 @@ func validateRawTaskType(taskType models.TaskType) error {
 func validateRawTaskArgsSchema(taskArgs string, taskType models.TaskType) error {
 	validationErr, err := models.ValidateTaskArgsJsonStr(taskArgs, taskType)
 	if err != nil {
-		return err
+		log.Errorf("Task schema validation unavailable: %v", err)
+		return service.RequestError("internal_server_error")
 	}
 	if validationErr != nil {
 		return fmt.Errorf("invalid task_args: %s", validationErr.Error())
@@ -386,14 +359,14 @@ func rawTaskModelKind(taskType models.TaskType) huggingface.ModelKind {
 
 func prepareTask(ctx context.Context, project *models.Project, request CreateTaskRequest) (*preparedTask, error) {
 	if project == nil || request.TaskType == nil {
-		return nil, errors.New("task_type is required")
+		return nil, service.RequestError("invalid_task_type")
 	}
 	taskType := *request.TaskType
 	if err := validateRawTaskType(taskType); err != nil {
-		return nil, err
+		return nil, service.RequestError("invalid_task_type")
 	}
 	if len(request.TaskFee) > 0 {
-		return nil, errors.New("task_fee is managed by Crynux AS and must not be provided")
+		return nil, service.ValidationError("invalid_parameter", "task_fee is managed by Crynux AS and must not be provided")
 	}
 	if !json.Valid([]byte(request.TaskArgs)) {
 		return nil, errors.New("task_args must be valid JSON")
@@ -423,7 +396,7 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 		return nil, err
 	}
 	if strings.TrimSpace(request.RequiredGPU) != "" || request.RequiredGPUVram > 0 {
-		return nil, errors.New("required_gpu and required_gpu_vram are not supported")
+		return nil, service.ValidationError("invalid_parameter", "required_gpu and required_gpu_vram are not supported")
 	}
 
 	taskArgs, err := service.NormalizeTaskArgsModelNames(request.TaskArgs, taskType)
@@ -469,7 +442,7 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	}
 	minVram := request.MinVram
 	if minVram != nil && *minVram == 0 {
-		return nil, errors.New("min_vram must be a positive integer")
+		return nil, service.ValidationError("invalid_parameter", "Set min_vram to a positive integer.")
 	}
 	if minVram == nil {
 		defaultMinVram := resolved.MinVRAM
@@ -478,7 +451,11 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	billedVram := *minVram
 	priority, err := service.ResolveEffectivePriorityGwei(project)
 	if err != nil {
-		return nil, err
+		if service.FeeError(err) != nil {
+			return nil, err
+		}
+		log.Errorf("Raw task pricing failed: %v", err)
+		return nil, service.RequestError("internal_server_error")
 	}
 	query := relay.ExecutionTimeQuery{
 		Model:              model,
@@ -517,7 +494,11 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 		}
 	}
 	if err != nil {
-		return nil, err
+		if service.FeeError(err) != nil {
+			return nil, err
+		}
+		log.Errorf("Raw task pricing failed: %v", err)
+		return nil, service.RequestError("internal_server_error")
 	}
 	priority = estimate.PriorityGwei
 	taskFeeWei := new(big.Int).Mul(estimate.TaskFeeGwei, big.NewInt(weiPerGwei))
@@ -650,18 +631,18 @@ func taskView(job *models.TaskJob, origin string) TaskView {
 	return view
 }
 
-func writeError(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": "invalid_request_error"}})
+func writeError(c *gin.Context, status int, code string) {
+	tools.WriteAPIError(c, status, service.RequestError(code), nil)
 }
 
 func bindJSON(c *gin.Context, dest any) bool {
 	if err := c.ShouldBindJSON(dest); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeError(c, http.StatusRequestEntityTooLarge, "request body too large")
+			writeError(c, http.StatusRequestEntityTooLarge, "request_too_large")
 			return false
 		}
-		writeError(c, http.StatusBadRequest, "invalid request body")
+		writeError(c, http.StatusBadRequest, "invalid_request_body")
 		return false
 	}
 	return true
@@ -670,25 +651,58 @@ func bindJSON(c *gin.Context, dest any) bool {
 func writeAbortError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrRawTaskAbortNotFound):
-		writeError(c, http.StatusNotFound, "task not found")
+		writeError(c, http.StatusNotFound, "task_not_found")
 	case errors.Is(err, service.ErrRawTaskAbortAlreadyComplete), errors.Is(err, service.ErrRawTaskAbortNotCancellable):
 		writeError(c, http.StatusConflict, "not_cancellable")
 	case errors.Is(err, service.ErrRawTaskAbortTemporary):
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"message": "temporary_error", "type": "server_error"}})
+		writeError(c, http.StatusServiceUnavailable, "temporary_error")
 	default:
 		writeInternalError(c, err)
 	}
 }
 
 func writePrepareTaskError(c *gin.Context, err error) {
-	if errors.Is(err, service.ErrBaseModelCheckUnavailable) {
+	failure := PrepareError(err)
+	if failure.Type == "server_error" {
 		writeInternalError(c, err)
 		return
 	}
-	writeError(c, http.StatusBadRequest, err.Error())
+	tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 }
 
 func writeInternalError(c *gin.Context, err error) {
 	log.Errorf("Raw task API failed: %v", err)
-	c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"message": "internal server error", "type": "server_error"}})
+	writeError(c, http.StatusInternalServerError, "internal_server_error")
+}
+
+func abortItemError(reason string) *service.APIError {
+	switch reason {
+	case "task not found":
+		return service.RequestError("task_not_found")
+	case "not_cancellable":
+		return service.RequestError("not_cancellable")
+	default:
+		return service.RequestError("temporary_error")
+	}
+}
+
+// PrepareError maps task preparation errors for HTTP and MCP callers.
+func PrepareError(err error) *service.APIError {
+	if e := service.FeeError(err); e != nil {
+		return e
+	}
+	var failure *service.APIError
+	if errors.As(err, &failure) {
+		return failure
+	}
+	if errors.Is(err, service.ErrInvalidBaseModel) {
+		return service.RequestError("unsupported_model")
+	}
+	if errors.Is(err, service.ErrQueueTimeoutZero) {
+		return service.RequestError("invalid_queue_timeout")
+	}
+	if errors.Is(err, service.ErrBaseModelCheckUnavailable) {
+		return service.RequestError("internal_server_error")
+	}
+	return service.ValidationError("task_args_invalid", strings.TrimPrefix(err.Error(), "invalid task_args: "))
 }

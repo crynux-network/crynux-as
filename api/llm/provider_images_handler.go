@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"crynux_as/api/tools"
 	"crynux_as/config"
 	"crynux_as/llmadapter"
 	"crynux_as/models"
@@ -30,7 +31,7 @@ func extractImagesModel(body []byte) string {
 func handleProviderImagesRequest(c *gin.Context, project *models.Project, apiType models.TaskAPIType, body []byte, route service.ProviderModelRoute) {
 	canonical, err := provider.ParseCanonicalImagesJSON(body, apiType)
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 		return
 	}
 	handleProviderImagesCanonical(c, project, apiType, canonical, route)
@@ -38,11 +39,11 @@ func handleProviderImagesRequest(c *gin.Context, project *models.Project, apiTyp
 
 func handleProviderImagesCanonical(c *gin.Context, project *models.Project, apiType models.TaskAPIType, canonical provider.CanonicalImagesRequest, route service.ProviderModelRoute) {
 	if route.APIKind != "" && route.APIKind != config.ProviderAPIKindImage {
-		writeClientError(c, http.StatusBadRequest, "model does not support the Images API")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("unsupported_model"), nil)
 		return
 	}
 	if c.Param("vram_limit") != "" {
-		writeClientError(c, http.StatusBadRequest, "vram_limit is not supported for Provider models")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", "vram_limit is not supported for Provider models"), nil)
 		return
 	}
 
@@ -52,16 +53,16 @@ func handleProviderImagesCanonical(c *gin.Context, project *models.Project, apiT
 	switch route.ServiceProvider {
 	case models.ServiceProviderOpenAI:
 		if _, err := provider.ValidateAndBuildOpenAIImagesRequest(canonical); err != nil {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+			tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 			return
 		}
 	case models.ServiceProviderGoogle:
 		if _, err := provider.ValidateAndBuildGoogleImagesRequest(canonical); err != nil {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+			tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 			return
 		}
 	default:
-		writeClientError(c, http.StatusBadRequest, "Service Provider does not support Images")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("unsupported_model"), nil)
 		return
 	}
 
@@ -75,7 +76,7 @@ func handleProviderImagesCanonical(c *gin.Context, project *models.Project, apiT
 	appCfg := config.GetConfig()
 	inputEstimate, err := service.EstimateProviderInputTokens(route, apiType, persistBody, appCfg.Provider.MaxInputImageBytes)
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 		return
 	}
 	outputTokens := provider.EstimateProviderImageOutputTokens(
@@ -94,10 +95,8 @@ func handleProviderImagesCanonical(c *gin.Context, project *models.Project, apiT
 	}
 	snapshot, credits, err := service.BuildProviderBillingData(project, route, priorityGwei, inputEstimate, outputTokens, nil)
 	if err != nil {
-		if errors.Is(err, service.ErrTaskFeeBelowMinimum) ||
-			errors.Is(err, service.ErrAutoMaxCreditsInsufficient) ||
-			errors.Is(err, service.ErrMaxCreditsExceeded) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+		if failure := service.FeeError(err); failure != nil {
+			tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 			return
 		}
 		log.Errorf("provider image billing estimate failed: %v", err)
@@ -145,11 +144,7 @@ func handleProviderImagesCanonical(c *gin.Context, project *models.Project, apiT
 		return
 	}
 	if finalJob.Status != models.TaskJobStatusCompleted {
-		msg := "image generation failed"
-		if finalJob.ErrorMessage != nil && *finalJob.ErrorMessage != "" {
-			msg = *finalJob.ErrorMessage
-		}
-		writeClientError(c, http.StatusInternalServerError, msg)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": service.JobAPIError(0, nil)})
 		return
 	}
 	n := uint64(canonical.N)

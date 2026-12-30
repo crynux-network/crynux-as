@@ -20,7 +20,7 @@ type updateCostLevelRequest struct {
 func GetCostLevel(c *gin.Context) {
 	project := GetProject(c)
 	if project == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "project is not authenticated"})
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -33,7 +33,7 @@ func GetCostLevel(c *gin.Context) {
 func PutCostLevel(c *gin.Context) {
 	project := GetProject(c)
 	if project == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "project is not authenticated"})
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 
@@ -41,6 +41,7 @@ func PutCostLevel(c *gin.Context) {
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"message": "validation error",
+			"error":   service.RequestError("invalid_request_body"),
 			"data":    gin.H{"body": "request body must be a JSON object"},
 		})
 		return
@@ -60,13 +61,14 @@ func PutCostLevel(c *gin.Context) {
 	if fieldErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"message": "validation error",
+			"error":   service.CostLevelError(fieldErr),
 			"data":    gin.H{fieldErr.Field: fieldErr.Message},
 		})
 		return
 	}
 	if err != nil {
 		log.Errorf("Error updating project %d cost level: %v", project.ID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "internal server error"})
+		writeServerError(c)
 		return
 	}
 
@@ -79,13 +81,13 @@ func PutCostLevel(c *gin.Context) {
 // GetCostLevelHints returns Crynux Network Cost Level reasonableness fields.
 func GetCostLevelHints(c *gin.Context) {
 	if GetProject(c) == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "project is not authenticated"})
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 	hints, err := service.BuildCostLevelHints()
 	if err != nil {
 		log.Errorf("Error building cost level hints: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "internal server error"})
+		writeServerError(c)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

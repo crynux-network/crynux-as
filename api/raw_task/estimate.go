@@ -5,7 +5,7 @@ import (
 	"crynux_as/config"
 	"crynux_as/models"
 	"crynux_as/service"
-	"errors"
+	log "github.com/sirupsen/logrus"
 	"math/big"
 )
 
@@ -18,11 +18,13 @@ func EstimateForProject(ctx context.Context, project *models.Project, request Cr
 	}
 	available, err := service.AvailableCreditsForUser(ctx, config.GetDB(), project.UserID)
 	if err != nil {
-		return nil, err
+		log.Errorf("Read available credits: %v", err)
+		return nil, service.RequestError("internal_server_error")
 	}
 	estimated, ok := new(big.Int).SetString(prepared.credits, 10)
 	if !ok {
-		return nil, errors.New("invalid estimated credits")
+		log.Error("Invalid estimated credits")
+		return nil, service.RequestError("internal_server_error")
 	}
 	return &TaskEstimateView{
 		EstimatedCredits:         prepared.credits,

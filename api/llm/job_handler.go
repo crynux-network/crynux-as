@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"crynux_as/api/llm/vramlimit"
+	"crynux_as/api/tools"
 	"crynux_as/config"
 	"crynux_as/llmadapter"
 	"crynux_as/models"
@@ -36,7 +37,7 @@ type parsedTaskJobRequest struct {
 func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	project := GetProject(c)
 	if project == nil {
-		writeAuthError(c, "unauthorized")
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 	body, err := io.ReadAll(c.Request.Body)
@@ -60,7 +61,7 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	if parsed.hasDtype {
 		concrete, parseErr := models.ParseConcreteDType(parsed.dtype)
 		if parseErr != nil {
-			writeClientError(c, http.StatusBadRequest, parseErr.Error())
+			tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", parseErr.Error()), nil)
 			return
 		}
 		parsed.dtype = string(concrete)
@@ -69,22 +70,22 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	execution := service.ResolveLLMModelExecution(parsed.model, parsed.dtype, parsed.quantizationConfig)
 	taskArgsJSON, err := service.ApplyLLMExecutionToTaskArgsJSON(parsed.taskArgsJSON, execution)
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, "failed to apply model execution parameters")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("internal_server_error"), nil)
 		return
 	}
 	parsed.taskArgsJSON = taskArgsJSON
 	if err := models.ValidateTaskArgsQuantizationCompat(parsed.taskArgsJSON, models.TaskTypeLLM); err != nil {
-		writeClientError(c, http.StatusBadRequest, "invalid task_args: "+err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("task_args_invalid", err.Error()), nil)
 		return
 	}
 	if err := models.ValidateCrynuxTaskArgsSize(parsed.taskArgsJSON, appCfg.LLM.MaxCrynuxTaskArgsBytes); err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("request_too_large"), nil)
 		return
 	}
 
 	userVram, err := vramlimit.ResolveUserVramLimit(parsed.vramLimit, c.Param("vram_limit"))
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 		return
 	}
 	effectiveVram := execution.MinVRAM
@@ -127,10 +128,8 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 		maxCompletion,
 	)
 	if err != nil {
-		if errors.Is(err, service.ErrTaskFeeBelowMinimum) ||
-			errors.Is(err, service.ErrAutoMaxCreditsInsufficient) ||
-			errors.Is(err, service.ErrMaxCreditsExceeded) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+		if failure := service.FeeError(err); failure != nil {
+			tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 			return
 		}
 		log.Errorf("Task fee estimation failed for project %d model %s: %v", project.ID, parsed.model, err)
@@ -140,7 +139,7 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	priorityGwei = taskFee.PriorityGwei
 
 	if err := service.ValidateOptionalQueueTimeout(parsed.queueTimeout); err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("invalid_queue_timeout"), nil)
 		return
 	}
 
@@ -168,7 +167,7 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	job, err := service.ReserveCreditsAndCreateTaskJob(c.Request.Context(), db, jobInput)
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
-			writeClientError(c, http.StatusPaymentRequired, "insufficient credits balance")
+			tools.WriteAPIError(c, http.StatusPaymentRequired, service.RequestError("insufficient_credits"), nil)
 			return
 		}
 		log.Errorf("Create LLM job failed for project %d: %v", project.ID, err)
@@ -184,7 +183,7 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	finalJob, err := service.WaitForTaskJob(c.Request.Context(), db, job.ID, service.ResolveTaskJobWaitTimeout(c.Request.Header))
 	if err != nil {
 		if errors.Is(err, service.ErrTaskJobWaitTimeout) {
-			writeClientError(c, http.StatusGatewayTimeout, "request timed out waiting for task completion")
+			tools.WriteAPIError(c, http.StatusGatewayTimeout, service.RequestError("timeout"), nil)
 			return
 		}
 		if errors.Is(err, context.Canceled) {
@@ -196,8 +195,7 @@ func handleTaskJobRequest(c *gin.Context, apiType models.TaskAPIType) {
 	}
 
 	if finalJob.Status == models.TaskJobStatusFailed {
-		_, msg := service.TaskFailure(finalJob.AbortReason, finalJob.ErrorMessage)
-		writeClientError(c, http.StatusInternalServerError, msg)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": service.JobAPIError(finalJob.AbortReason, finalJob.ErrorMessage)})
 		return
 	}
 
@@ -294,16 +292,11 @@ func writeCompletedTaskJobResponse(c *gin.Context, job *models.TaskJob, streamIn
 }
 
 func writeLLMAdapterError(c *gin.Context, err error) {
-	var validationErr *llmadapter.ValidationError
-	if errors.As(err, &validationErr) {
-		message := validationErr.Message
-		if validationErr.Field != "" {
-			message = validationErr.Field + ": " + validationErr.Message
-		}
-		writeClientError(c, http.StatusBadRequest, message)
-		return
+	failure := service.AdapterError(err)
+	if failure.Type == "server_error" {
+		log.Errorf("Request adaptation failed: %v", err)
 	}
-	writeClientError(c, http.StatusBadRequest, err.Error())
+	tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 }
 
 func writeTaskModelValidationError(c *gin.Context, err error) {
@@ -312,7 +305,7 @@ func writeTaskModelValidationError(c *gin.Context, err error) {
 		return
 	}
 	if errors.Is(err, service.ErrInvalidBaseModel) {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("unsupported_model"), nil)
 		return
 	}
 	writeServerError(c)

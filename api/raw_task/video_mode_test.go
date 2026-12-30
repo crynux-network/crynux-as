@@ -59,7 +59,7 @@ func TestVideoModeBeforeBilling(t *testing.T) {
 		t.Fatalf("estimate: %v", err)
 	}
 	out, err := CreateForProject(ctx, p, req)
-	if err != nil || out.HTTPStatusHint != http.StatusBadRequest || !strings.Contains(out.ErrorMessage, mismatch) {
+	if err != nil || out.HTTPStatusHint != http.StatusBadRequest || out.Failure == nil || !strings.Contains(out.Failure.Message, mismatch) {
 		t.Fatalf("create: %+v, %v", out, err)
 	}
 	var count int64
@@ -73,7 +73,7 @@ func TestVideoModeBeforeBilling(t *testing.T) {
 	good := req
 	good.TaskArgs = strings.Replace(req.TaskArgs, `"prompt"`, `"image":"data:image/png;base64,eA==","prompt"`, 1)
 	items, hadErr, err := BatchCreateForProject(ctx, p, []CreateTaskRequest{req, good})
-	if err != nil || !hadErr || len(items) != 2 || items[0].ClientTaskID != nil || !strings.Contains(items[0].Error, mismatch) || items[1].ClientTask == nil {
+	if err != nil || !hadErr || len(items) != 2 || items[0].ClientTaskID != nil || items[0].Error == nil || *items[0].Error != *out.Failure || items[0].Error.Code != "task_args_invalid" || !strings.Contains(items[0].Error.Message, mismatch) || items[1].ClientTask == nil {
 		t.Fatalf("batch: %+v %v", items, err)
 	}
 	if err := db.Model(&models.TaskJob{}).Count(&count).Error; err != nil || count != 1 {

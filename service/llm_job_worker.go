@@ -388,11 +388,7 @@ func responsesObjectParamsFromJob(job *models.TaskJob, status string) llmadapter
 		Background: job.Background,
 	}
 	if job.Status == models.TaskJobStatusFailed {
-		_, message := TaskFailure(job.AbortReason, job.ErrorMessage)
-		params.Error = &llmadapter.ResponsesAPIError{
-			Message: message,
-			Type:    "server_error",
-		}
+		params.Error = JobAPIError(job.AbortReason, job.ErrorMessage)
 	}
 	return params
 }

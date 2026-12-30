@@ -8,7 +8,7 @@ import (
 	"crynux_as/models"
 	"crynux_as/service"
 	"errors"
-	"fmt"
+	log "github.com/sirupsen/logrus"
 	"net/http"
 
 	"gorm.io/gorm"
@@ -23,6 +23,7 @@ var (
 	ErrInsufficientCreds = service.ErrInsufficientBalance
 	ErrInvalidBatchSize  = errors.New("batch size must be between 1 and 100")
 	ErrTaskNotLLM        = errors.New("task is not an LLM task")
+	ErrTaskFailed        = errors.New("task failed")
 	ErrTaskNotSuccess    = errors.New("task is not successful")
 )
 
@@ -30,7 +31,7 @@ type CreateOutcome struct {
 	View           *TaskView
 	ClientTaskID   uint
 	ModelNotReady  bool
-	ErrorMessage   string
+	Failure        *service.APIError
 	HTTPStatusHint int
 }
 
@@ -38,12 +39,12 @@ type CreateOutcome struct {
 func CreateForProject(ctx context.Context, project *models.Project, request CreateTaskRequest) (*CreateOutcome, error) {
 	prepared, err := prepareTask(ctx, project, request)
 	if err != nil {
-		return &CreateOutcome{ErrorMessage: err.Error(), HTTPStatusHint: http.StatusBadRequest}, nil
+		return &CreateOutcome{Failure: PrepareError(err), HTTPStatusHint: http.StatusBadRequest}, nil
 	}
 	job, err := createPreparedTask(ctx, project, prepared)
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
-			return &CreateOutcome{ErrorMessage: "insufficient credits balance", HTTPStatusHint: http.StatusPaymentRequired}, nil
+			return &CreateOutcome{Failure: service.RequestError("insufficient_credits"), HTTPStatusHint: http.StatusPaymentRequired}, nil
 		}
 		return nil, err
 	}
@@ -53,7 +54,7 @@ func CreateForProject(ctx context.Context, project *models.Project, request Crea
 			View:           &view,
 			ClientTaskID:   job.ID,
 			ModelNotReady:  true,
-			ErrorMessage:   service.ModelNotReadyMessage(),
+			Failure:        service.RequestError("model_not_ready"),
 			HTTPStatusHint: http.StatusBadRequest,
 		}, nil
 	}
@@ -72,12 +73,13 @@ func BatchCreateForProject(ctx context.Context, project *models.Project, tasks [
 		outcome, err := CreateForProject(ctx, project, item)
 		if err != nil {
 			hasError = true
-			results = append(results, BatchCreateItem{Index: index, Error: "failed to create task"})
+			log.Errorf("Create batch item %d: %v", index, err)
+			results = append(results, BatchCreateItem{Index: index, Error: service.RequestError("internal_server_error")})
 			continue
 		}
-		if outcome.ErrorMessage != "" && outcome.View == nil {
+		if outcome.Failure != nil && outcome.View == nil {
 			hasError = true
-			results = append(results, BatchCreateItem{Index: index, Error: outcome.ErrorMessage})
+			results = append(results, BatchCreateItem{Index: index, Error: outcome.Failure})
 			continue
 		}
 		if outcome.ModelNotReady {
@@ -85,7 +87,7 @@ func BatchCreateForProject(ctx context.Context, project *models.Project, tasks [
 			id := outcome.ClientTaskID
 			results = append(results, BatchCreateItem{
 				Index:        index,
-				Error:        outcome.ErrorMessage,
+				Error:        outcome.Failure,
 				ClientTaskID: &id,
 			})
 			continue
@@ -136,7 +138,7 @@ func BatchStatusForProject(ctx context.Context, projectID uint, ids []uint) ([]B
 	for _, id := range ids {
 		job := byID[id]
 		if job == nil {
-			results = append(results, BatchStatusItem{ClientTaskID: id, Error: "task not found"})
+			results = append(results, BatchStatusItem{ClientTaskID: id, Error: service.RequestError("task_not_found")})
 			continue
 		}
 		view := taskView(job, publicOrigin())
@@ -167,7 +169,7 @@ func BatchAbortForProject(ctx context.Context, projectID uint, ids []uint) ([]Ba
 	results := make([]BatchAbortItem, 0, len(items))
 	for _, item := range items {
 		if item.Error != "" {
-			results = append(results, BatchAbortItem{ClientTaskID: item.ClientTaskID, Error: item.Error})
+			results = append(results, BatchAbortItem{ClientTaskID: item.ClientTaskID, Error: abortItemError(item.Error)})
 			continue
 		}
 		view := taskView(item.Job, publicOrigin())
@@ -188,6 +190,9 @@ func GetLLMResultForProject(ctx context.Context, projectID, id uint) ([]byte, er
 	if job.TaskType != models.TaskTypeLLM {
 		return nil, ErrTaskNotLLM
 	}
+	if job.Status == models.TaskJobStatusFailed {
+		return nil, ErrTaskFailed
+	}
 	if job.Status != models.TaskJobStatusCompleted || job.BridgeClientTaskID == nil {
 		return nil, ErrTaskNotSuccess
 	}
@@ -195,7 +200,8 @@ func GetLLMResultForProject(ctx context.Context, projectID, id uint) ([]byte, er
 	client := bridge.NewRawTaskClient(cfg.Bridge.BaseURL, cfg.Bridge.APIKey)
 	body, err := client.DownloadLLMResult(ctx, *job.BridgeClientTaskID)
 	if err != nil {
-		return nil, fmt.Errorf("download llm result: %w", err)
+		log.Errorf("Download LLM result: %v", err)
+		return nil, service.RequestError("result_download_failed")
 	}
 	return body, nil
 }

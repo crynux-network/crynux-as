@@ -142,7 +142,7 @@ func TestPrepareTaskRejectsUnsupportedTaskType(t *testing.T) {
 			TaskArgs: `{"version":"3.7.1","model":"example/model","messages":[]}`,
 			TaskType: &taskType,
 		})
-		if err == nil || err.Error() != "task_type must be 0, 1, or 3" {
+		if err == nil || PrepareError(err).Code != "invalid_task_type" {
 			t.Fatalf("task_type %d: error = %v", value, err)
 		}
 	}
@@ -502,15 +502,16 @@ func TestTaskViewMapsInternalStatuses(t *testing.T) {
 	}
 	msg := "bridge submit failed: timeout"
 	job.ErrorMessage = &msg
-	if got := taskView(job, "").ErrorMessage; got != msg {
+	if got := taskView(job, "").ErrorMessage; got == msg || got == "" {
 		t.Fatalf("failed error_message = %q", got)
 	}
+	msg = "Unsupported parameter"
 	job.AbortReason = 6
-	if got := taskView(job, ""); got.ErrorCode != "task_args_invalid" || got.ErrorMessage != msg {
+	if got := taskView(job, ""); got.ErrorCode != "task_args_invalid" || got.ErrorMessage != "Invalid task parameters: "+msg {
 		t.Fatalf("bad report: %+v", got)
 	}
 	job.AbortReason, job.ErrorMessage = 12, nil
-	if got := taskView(job, ""); got.ErrorCode != "queue_timeout" || got.ErrorMessage != "No node was assigned before the queue timeout." {
+	if got := taskView(job, ""); got.ErrorCode != "queue_timeout" || got.ErrorMessage != "Your task remained in the queue longer than the configured queue timeout. Increase `queue_timeout` to allow more waiting time, or raise your Cost Level for higher priority, then try again." {
 		t.Fatalf("bad queue timeout: %+v", got)
 	}
 	job.Status = models.TaskJobStatusCompleted
@@ -702,6 +703,27 @@ func TestCreateTaskModelNotReadyReturns400WithHeldJob(t *testing.T) {
 	if account.Locked.Sign() <= 0 {
 		t.Fatalf("locked=%s, want held credits", account.Locked.String())
 	}
+	var cold CreateTaskRequest
+	if err := json.Unmarshal([]byte(body), &cold); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	created, hasError, err := BatchCreateForProject(ctx, &project, []CreateTaskRequest{{}, cold})
+	if err != nil || !hasError || len(created) != 2 || created[0].Error == nil || created[0].Error.Code != "invalid_task_type" || created[1].ClientTaskID == nil || created[1].Error == nil || *created[1].Error != *service.RequestError("model_not_ready") {
+		t.Fatalf("cold batch: %+v %v", created, err)
+	}
+	id := *created[1].ClientTaskID
+	if err := db.Model(&models.TaskJob{}).Where("id = ?", id).Updates(map[string]any{"status": models.TaskJobStatusFailed, "abort_reason": 13}).Error; err != nil {
+		t.Fatal(err)
+	}
+	items, err := BatchStatusForProject(ctx, project.ID, []uint{id + 1, id})
+	if err != nil || len(items) != 2 || items[0].Error == nil || *items[0].Error != *service.RequestError("task_not_found") || items[1].Error != nil || items[1].ClientTask == nil || items[1].ClientTask.ErrorCode != "execution_timeout" {
+		t.Fatalf("status: %+v %v", items, err)
+	}
+	single, err := GetForProject(ctx, project.ID, id)
+	if err != nil || single.ErrorMessage != items[1].ClientTask.ErrorMessage || single.ErrorCode != items[1].ClientTask.ErrorCode {
+		t.Fatalf("single: %+v %v", single, err)
+	}
 }
 
 func TestBatchCreateReturns400WhenAnyItemHasError(t *testing.T) {
@@ -751,7 +773,7 @@ func TestBatchCreateReturns400WhenAnyItemHasError(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if len(payload.Data) != 1 || payload.Data[0].Error == "" || payload.Data[0].ClientTask != nil {
+	if len(payload.Data) != 1 || payload.Data[0].Error == nil || *payload.Data[0].Error != *service.ValidationError("invalid_parameter", "required_gpu and required_gpu_vram are not supported") || payload.Data[0].ClientTask != nil {
 		t.Fatalf("data=%#v", payload.Data)
 	}
 }
@@ -1039,7 +1061,7 @@ func TestRejectVideoAsLLMBeforeEstimateAndCreate(t *testing.T) {
 		t.Fatalf("estimate: %v", err)
 	}
 	out, err := CreateForProject(ctx, p, req)
-	if err != nil || out.HTTPStatusHint != http.StatusBadRequest || out.ClientTaskID != 0 || !strings.Contains(out.ErrorMessage, "supports video, requested llm") {
+	if err != nil || out.HTTPStatusHint != http.StatusBadRequest || out.ClientTaskID != 0 || out.Failure == nil || out.Failure.Code != "unsupported_model" {
 		t.Fatalf("create: %+v, %v", out, err)
 	}
 }

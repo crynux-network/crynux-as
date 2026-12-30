@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"crynux_as/api/tools"
 	"crynux_as/llmadapter"
 	"crynux_as/service"
 	"net/http"
@@ -54,13 +55,7 @@ func RetrieveModel(c *gin.Context) {
 
 	data := service.ListModelsCatalogByID(llmadapter.NormalizeModelID(requested))
 	if len(data) == 0 {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": gin.H{
-				"message": "The model '" + requested + "' does not exist",
-				"type":    "invalid_request_error",
-				"code":    "model_not_found",
-			},
-		})
+		tools.WriteAPIError(c, http.StatusNotFound, service.ValidationError("model_not_found", "The model '"+requested+"' does not exist."), nil)
 		return
 	}
 	writeCatalogList(c, data)

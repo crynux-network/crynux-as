@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-const modelNotReadyMessageTemplate = "This model is not yet available on any node in the network. The network has notified nodes to start downloading it. Downloads take some time, so this task cannot complete on time. Please try again in %d minutes."
+const modelNotReadyMessageTemplate = "Your task was submitted successfully. The selected model requires a one-time download because it's not yet available on the Crynux network. Your task will likely time out, but you can check its status as usual. The download will continue even if the task times out. Try again in %d minutes to use the downloaded model."
 
 // ModelNotReadyRetryMinutes returns the loaded-models refresh interval as whole minutes.
 // Non-divisible intervals round up so the message never shows zero minutes.

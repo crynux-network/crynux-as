@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	log "github.com/sirupsen/logrus"
 	"net/http"
 	"strings"
 
@@ -252,21 +253,21 @@ func handleCreateTask(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 	}
 	createReq, err := parseCreateRequest(req)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return taskToolError(err), nil
 	}
 	outcome, err := raw_task.CreateForProject(ctx, project, createReq)
 	if err != nil {
-		return nil, err
+		return taskToolError(err), nil
 	}
-	if outcome.ErrorMessage != "" && outcome.View == nil {
-		return mcp.NewToolResultError(outcome.ErrorMessage), nil
+	if outcome.Failure != nil && outcome.View == nil {
+		return structuredToolError(outcome.Failure), nil
 	}
 	payload := gin.H{}
 	if outcome.View != nil {
 		payload["client_task"] = *outcome.View
 	}
 	if outcome.ModelNotReady {
-		payload["error"] = outcome.ErrorMessage
+		payload["error"] = outcome.Failure
 		payload["client_task_id"] = outcome.ClientTaskID
 		return jsonToolResult(payload)
 	}
@@ -285,10 +286,7 @@ func handleBatchCreateTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	}
 	results, hasError, err := raw_task.BatchCreateForProject(ctx, project, tasks)
 	if err != nil {
-		if errors.Is(err, raw_task.ErrInvalidBatchSize) {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		return nil, err
+		return taskToolError(err), nil
 	}
 	return jsonToolResult(gin.H{"has_error": hasError, "data": results})
 }
@@ -300,14 +298,11 @@ func handleGetTask(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolR
 	}
 	id, err := req.RequireInt("client_task_id")
 	if err != nil || id <= 0 {
-		return mcp.NewToolResultError("client_task_id is required"), nil
+		return structuredToolError(service.RequestError("invalid_task_id")), nil
 	}
 	view, err := raw_task.GetForProject(ctx, project.ID, uint(id))
 	if err != nil {
-		if errors.Is(err, raw_task.ErrTaskNotFound) {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		return nil, err
+		return taskToolError(err), nil
 	}
 	return jsonToolResult(view)
 }
@@ -323,10 +318,7 @@ func handleBatchGetTaskStatus(ctx context.Context, req mcp.CallToolRequest) (*mc
 	}
 	items, err := raw_task.BatchStatusForProject(ctx, project.ID, ids)
 	if err != nil {
-		if errors.Is(err, raw_task.ErrInvalidBatchSize) {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		return nil, err
+		return taskToolError(err), nil
 	}
 	return jsonToolResult(gin.H{"data": items})
 }
@@ -338,11 +330,11 @@ func handleAbortTask(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToo
 	}
 	id, err := req.RequireInt("client_task_id")
 	if err != nil || id <= 0 {
-		return mcp.NewToolResultError("client_task_id is required"), nil
+		return structuredToolError(service.RequestError("invalid_task_id")), nil
 	}
 	view, err := raw_task.AbortForProject(ctx, project.ID, uint(id))
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return taskToolError(err), nil
 	}
 	return jsonToolResult(view)
 }
@@ -358,10 +350,7 @@ func handleBatchAbortTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 	}
 	items, err := raw_task.BatchAbortForProject(ctx, project.ID, ids)
 	if err != nil {
-		if errors.Is(err, raw_task.ErrInvalidBatchSize) {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		return nil, err
+		return taskToolError(err), nil
 	}
 	return jsonToolResult(gin.H{"data": items})
 }
@@ -373,11 +362,11 @@ func handleGetTaskLLM(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 	}
 	id, err := req.RequireInt("client_task_id")
 	if err != nil || id <= 0 {
-		return mcp.NewToolResultError("client_task_id is required"), nil
+		return structuredToolError(service.RequestError("invalid_task_id")), nil
 	}
 	body, err := raw_task.GetLLMResultForProject(ctx, project.ID, uint(id))
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return taskToolError(err), nil
 	}
 	return mcp.NewToolResultText(string(body)), nil
 }
@@ -389,11 +378,11 @@ func handleEstimateTaskCredits(ctx context.Context, req mcp.CallToolRequest) (*m
 	}
 	createReq, err := parseEstimateRequest(req)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return taskToolError(err), nil
 	}
 	view, err := raw_task.EstimateForProject(ctx, project, createReq)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return structuredToolError(raw_task.PrepareError(err)), nil
 	}
 	return jsonToolResult(view)
 }
@@ -430,7 +419,7 @@ func handleSetCostLevel(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 	if raw, ok := req.GetArguments()["auto_queue_position"]; ok && raw != nil {
 		pos, parseErr := intArg(raw)
 		if parseErr != nil {
-			return mcp.NewToolResultError("auto_queue_position must be an integer from 0 to 100"), nil
+			return structuredToolError(service.CostLevelError(&service.CostLevelFieldError{Field: "auto_queue_position"})), nil
 		}
 		update.AutoQueuePosition = &pos
 	}
@@ -442,7 +431,7 @@ func handleSetCostLevel(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		update,
 	)
 	if fieldErr != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("%s: %s", fieldErr.Field, fieldErr.Message)), nil
+		return structuredToolError(service.CostLevelError(fieldErr)), nil
 	}
 	if err != nil {
 		return nil, err
@@ -509,7 +498,11 @@ func parseCreateRequest(req mcp.CallToolRequest) (raw_task.CreateTaskRequest, er
 	if err != nil {
 		return raw_task.CreateTaskRequest{}, err
 	}
-	if v := req.GetFloat("queue_timeout", 0); v > 0 {
+	if raw, ok := req.GetArguments()["queue_timeout"]; ok && raw != nil {
+		v, err := intArg(raw)
+		if err != nil || v <= 0 {
+			return raw_task.CreateTaskRequest{}, service.RequestError("invalid_queue_timeout")
+		}
 		timeout := uint64(v)
 		out.QueueTimeout = &timeout
 	}
@@ -519,11 +512,11 @@ func parseCreateRequest(req mcp.CallToolRequest) (raw_task.CreateTaskRequest, er
 func parseEstimateRequest(req mcp.CallToolRequest) (raw_task.CreateTaskRequest, error) {
 	taskArgs := strings.TrimSpace(req.GetString("task_args", ""))
 	if taskArgs == "" {
-		return raw_task.CreateTaskRequest{}, errors.New("task_args is required")
+		return raw_task.CreateTaskRequest{}, service.ValidationError("task_args_invalid", "task_args is required")
 	}
 	taskTypeNum, err := req.RequireFloat("task_type")
 	if err != nil {
-		return raw_task.CreateTaskRequest{}, errors.New("task_type is required")
+		return raw_task.CreateTaskRequest{}, service.RequestError("invalid_task_type")
 	}
 	taskType := models.TaskType(int(taskTypeNum))
 	out := raw_task.CreateTaskRequest{
@@ -552,6 +545,9 @@ func parseIDList(raw string) ([]uint, error) {
 func intArg(raw any) (int, error) {
 	switch v := raw.(type) {
 	case float64:
+		if float64(int(v)) != v {
+			return 0, errors.New("not an integer")
+		}
 		return int(v), nil
 	case int:
 		return v, nil
@@ -574,4 +570,37 @@ func jsonToolResult(v any) (*mcp.CallToolResult, error) {
 		return nil, err
 	}
 	return mcp.NewToolResultText(string(body)), nil
+}
+
+func structuredToolError(failure *service.APIError) *mcp.CallToolResult {
+	data, err := json.Marshal(map[string]any{"error": failure})
+	if err != nil {
+		return mcp.NewToolResultError(failure.Message)
+	}
+	return mcp.NewToolResultError(string(data))
+}
+
+func taskToolError(err error) *mcp.CallToolResult {
+	var failure *service.APIError
+	switch {
+	case errors.As(err, &failure):
+		return structuredToolError(failure)
+	case errors.Is(err, raw_task.ErrInvalidBatchSize):
+		return structuredToolError(service.RequestError("invalid_batch_size"))
+	case errors.Is(err, raw_task.ErrTaskNotFound), errors.Is(err, service.ErrRawTaskAbortNotFound):
+		return structuredToolError(service.RequestError("task_not_found"))
+	case errors.Is(err, raw_task.ErrTaskNotLLM):
+		return structuredToolError(service.RequestError("result_type_mismatch"))
+	case errors.Is(err, raw_task.ErrTaskFailed):
+		return structuredToolError(service.RequestError("task_failed"))
+	case errors.Is(err, raw_task.ErrTaskNotSuccess):
+		return structuredToolError(service.RequestError("task_not_ready"))
+	case errors.Is(err, service.ErrRawTaskAbortAlreadyComplete), errors.Is(err, service.ErrRawTaskAbortNotCancellable):
+		return structuredToolError(service.RequestError("not_cancellable"))
+	case errors.Is(err, service.ErrRawTaskAbortTemporary):
+		return structuredToolError(service.RequestError("temporary_error"))
+	default:
+		log.Errorf("Task tool failed: %v", err)
+		return structuredToolError(service.RequestError("internal_server_error"))
+	}
 }

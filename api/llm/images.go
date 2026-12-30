@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crynux_as/api/llm/vramlimit"
+	"crynux_as/api/tools"
 	"crynux_as/config"
 	"crynux_as/llmadapter"
 	"crynux_as/models"
@@ -28,7 +29,7 @@ const imagesWeiPerGwei = int64(1_000_000_000)
 func ImagesGenerations(c *gin.Context) {
 	project := GetProject(c)
 	if project == nil {
-		writeAuthError(c, "unauthorized")
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 	apiType := models.TaskAPITypeImagesGenerations
@@ -59,26 +60,26 @@ func ImagesGenerations(c *gin.Context) {
 	taskArgsJSON, billedVram, err := service.ApplyImageExecutionToTaskArgsJSON(taskArgsJSON, req.Model)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidExecutionConfig) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+			tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 			return
 		}
-		writeClientError(c, http.StatusBadRequest, "failed to apply model execution parameters")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("internal_server_error"), nil)
 		return
 	}
 	userVram, err := vramlimit.ResolveUserVramLimit(req.VramLimit, c.Param("vram_limit"))
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 		return
 	}
 	if userVram != nil {
 		billedVram = *userVram
 	}
 	if err := models.ValidateTaskArgsQuantizationCompat(taskArgsJSON, models.TaskTypeImage); err != nil {
-		writeClientError(c, http.StatusBadRequest, "invalid task_args: "+err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("task_args_invalid", err.Error()), nil)
 		return
 	}
 	if err := models.ValidateCrynuxTaskArgsSize(taskArgsJSON, config.GetConfig().LLM.MaxCrynuxTaskArgsBytes); err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("request_too_large"), nil)
 		return
 	}
 	if validationErr, err := models.ValidateTaskArgsJsonStr(taskArgsJSON, models.TaskTypeImage); err != nil {
@@ -86,7 +87,7 @@ func ImagesGenerations(c *gin.Context) {
 		writeServerError(c)
 		return
 	} else if validationErr != nil {
-		writeClientError(c, http.StatusBadRequest, "invalid task_args: "+validationErr.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("task_args_invalid", validationErr.Error()), nil)
 		return
 	}
 
@@ -116,10 +117,8 @@ func ImagesGenerations(c *gin.Context) {
 		EffectiveVram: billedVram,
 	})
 	if err != nil {
-		if errors.Is(err, service.ErrTaskFeeBelowMinimum) ||
-			errors.Is(err, service.ErrAutoMaxCreditsInsufficient) ||
-			errors.Is(err, service.ErrMaxCreditsExceeded) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+		if failure := service.FeeError(err); failure != nil {
+			tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 			return
 		}
 		log.Errorf("Image task fee estimation failed for project %d model %s: %v", project.ID, req.Model, err)
@@ -146,7 +145,7 @@ func ImagesGenerations(c *gin.Context) {
 	})
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
-			writeClientError(c, http.StatusPaymentRequired, "insufficient credits balance")
+			tools.WriteAPIError(c, http.StatusPaymentRequired, service.RequestError("insufficient_credits"), nil)
 			return
 		}
 		log.Errorf("Create images generations job failed for project %d: %v", project.ID, err)
@@ -162,7 +161,7 @@ func ImagesGenerations(c *gin.Context) {
 	finalJob, err := service.WaitForTaskJob(c.Request.Context(), db, job.ID, service.ResolveTaskJobWaitTimeout(c.Request.Header))
 	if err != nil {
 		if errors.Is(err, service.ErrTaskJobWaitTimeout) {
-			writeClientError(c, http.StatusGatewayTimeout, "request timed out waiting for task completion")
+			tools.WriteAPIError(c, http.StatusGatewayTimeout, service.RequestError("timeout"), nil)
 			return
 		}
 		if errors.Is(err, context.Canceled) {
@@ -174,8 +173,7 @@ func ImagesGenerations(c *gin.Context) {
 	}
 
 	if finalJob.Status == models.TaskJobStatusFailed {
-		_, msg := service.TaskFailure(finalJob.AbortReason, finalJob.ErrorMessage)
-		writeClientError(c, http.StatusInternalServerError, msg)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": service.JobAPIError(finalJob.AbortReason, finalJob.ErrorMessage)})
 		return
 	}
 
@@ -201,7 +199,7 @@ func ImagesGenerations(c *gin.Context) {
 func ImagesEdits(c *gin.Context) {
 	project := GetProject(c)
 	if project == nil {
-		writeAuthError(c, "unauthorized")
+		writeAuthError(c, "invalid_credentials")
 		return
 	}
 	apiType := models.TaskAPITypeImagesEdits
@@ -213,14 +211,14 @@ func ImagesEdits(c *gin.Context) {
 				writeRequestBodyReadError(c, err)
 				return
 			}
-			writeClientError(c, http.StatusBadRequest, "invalid multipart form")
+			tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("invalid_request_body"), nil)
 			return
 		}
 		model := strings.ToLower(strings.TrimSpace(c.Request.FormValue("model")))
 		if route, ok := service.LookupProviderModel(model); ok {
 			canonical, err := provider.ParseCanonicalImagesMultipart(c.Request.MultipartForm, apiType)
 			if err != nil {
-				writeClientError(c, http.StatusBadRequest, err.Error())
+				tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 				return
 			}
 			handleProviderImagesCanonical(c, project, apiType, canonical, route)
@@ -261,26 +259,26 @@ func ImagesEdits(c *gin.Context) {
 	taskArgsJSON, billedVram, err := service.ApplyImageExecutionToTaskArgsJSON(taskArgsJSON, req.Model)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidExecutionConfig) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+			tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 			return
 		}
-		writeClientError(c, http.StatusBadRequest, "failed to apply model execution parameters")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("internal_server_error"), nil)
 		return
 	}
 	userVram, err := vramlimit.ResolveUserVramLimit(req.VramLimit, c.Param("vram_limit"))
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 		return
 	}
 	if userVram != nil {
 		billedVram = *userVram
 	}
 	if err := models.ValidateTaskArgsQuantizationCompat(taskArgsJSON, models.TaskTypeImage); err != nil {
-		writeClientError(c, http.StatusBadRequest, "invalid task_args: "+err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("task_args_invalid", err.Error()), nil)
 		return
 	}
 	if err := models.ValidateCrynuxTaskArgsSize(taskArgsJSON, config.GetConfig().LLM.MaxCrynuxTaskArgsBytes); err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("request_too_large"), nil)
 		return
 	}
 	if validationErr, err := models.ValidateTaskArgsJsonStr(taskArgsJSON, models.TaskTypeImage); err != nil {
@@ -288,7 +286,7 @@ func ImagesEdits(c *gin.Context) {
 		writeServerError(c)
 		return
 	} else if validationErr != nil {
-		writeClientError(c, http.StatusBadRequest, "invalid task_args: "+validationErr.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("task_args_invalid", validationErr.Error()), nil)
 		return
 	}
 
@@ -318,10 +316,8 @@ func ImagesEdits(c *gin.Context) {
 		EffectiveVram: billedVram,
 	})
 	if err != nil {
-		if errors.Is(err, service.ErrTaskFeeBelowMinimum) ||
-			errors.Is(err, service.ErrAutoMaxCreditsInsufficient) ||
-			errors.Is(err, service.ErrMaxCreditsExceeded) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+		if failure := service.FeeError(err); failure != nil {
+			tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 			return
 		}
 		log.Errorf("Image edit task fee estimation failed for project %d model %s: %v", project.ID, req.Model, err)
@@ -348,7 +344,7 @@ func ImagesEdits(c *gin.Context) {
 	})
 	if err != nil {
 		if errors.Is(err, service.ErrInsufficientBalance) {
-			writeClientError(c, http.StatusPaymentRequired, "insufficient credits balance")
+			tools.WriteAPIError(c, http.StatusPaymentRequired, service.RequestError("insufficient_credits"), nil)
 			return
 		}
 		log.Errorf("Create images edits job failed for project %d: %v", project.ID, err)
@@ -364,7 +360,7 @@ func ImagesEdits(c *gin.Context) {
 	finalJob, err := service.WaitForTaskJob(c.Request.Context(), db, job.ID, service.ResolveTaskJobWaitTimeout(c.Request.Header))
 	if err != nil {
 		if errors.Is(err, service.ErrTaskJobWaitTimeout) {
-			writeClientError(c, http.StatusGatewayTimeout, "request timed out waiting for task completion")
+			tools.WriteAPIError(c, http.StatusGatewayTimeout, service.RequestError("timeout"), nil)
 			return
 		}
 		if errors.Is(err, context.Canceled) {
@@ -376,8 +372,7 @@ func ImagesEdits(c *gin.Context) {
 	}
 
 	if finalJob.Status == models.TaskJobStatusFailed {
-		_, msg := service.TaskFailure(finalJob.AbortReason, finalJob.ErrorMessage)
-		writeClientError(c, http.StatusInternalServerError, msg)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": service.JobAPIError(finalJob.AbortReason, finalJob.ErrorMessage)})
 		return
 	}
 

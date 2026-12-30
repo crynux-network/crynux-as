@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"crynux_as/api/tools"
 	"crynux_as/config"
 	"crynux_as/models"
 	"crynux_as/provider"
@@ -19,19 +20,23 @@ import (
 
 func handleProviderTaskJobRequest(c *gin.Context, project *models.Project, apiType models.TaskAPIType, body []byte, parsed parsedTaskJobRequest, route service.ProviderModelRoute) {
 	if route.APIKind == config.ProviderAPIKindImage {
-		writeClientError(c, http.StatusBadRequest, "image models do not support Chat Completions or Responses")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("unsupported_model"), nil)
 		return
 	}
 	if apiType == models.TaskAPITypeCompletions {
-		writeClientError(c, http.StatusBadRequest, "Provider models do not support the Completions API")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("unsupported_model"), nil)
+		return
+	}
+	if service.ValidateOptionalQueueTimeout(parsed.queueTimeout) != nil {
+		tools.WriteAPIError(c, http.StatusBadRequest, service.RequestError("invalid_queue_timeout"), nil)
 		return
 	}
 	if parsed.vramLimit != nil || parsed.hasDtype || parsed.quantizationConfig != nil {
-		writeClientError(c, http.StatusBadRequest, "Crynux execution fields are not supported for Provider models")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", "Crynux execution fields are not supported for Provider models"), nil)
 		return
 	}
 	if c.Param("vram_limit") != "" {
-		writeClientError(c, http.StatusBadRequest, "vram_limit is not supported for Provider models")
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", "vram_limit is not supported for Provider models"), nil)
 		return
 	}
 
@@ -39,7 +44,7 @@ func handleProviderTaskJobRequest(c *gin.Context, project *models.Project, apiTy
 	appCfg := config.GetConfig()
 	inputEstimate, err := service.EstimateProviderInputTokens(route, apiType, body, appCfg.Provider.MaxInputImageBytes)
 	if err != nil {
-		writeClientError(c, http.StatusBadRequest, err.Error())
+		tools.WriteAPIError(c, http.StatusBadRequest, service.ValidationError("invalid_parameter", err.Error()), nil)
 		return
 	}
 	priorityGwei, err := service.ResolveProviderEffectivePriority(project)
@@ -51,10 +56,8 @@ func handleProviderTaskJobRequest(c *gin.Context, project *models.Project, apiTy
 	maxCompletion := service.ResolveMaxCompletionTokens(parsed.maxTokens, parsed.maxCompletionTokens, appCfg.LLM.DefaultMaxTokens)
 	snapshot, credits, err := service.BuildProviderBillingData(project, route, priorityGwei, inputEstimate, maxCompletion, nil)
 	if err != nil {
-		if errors.Is(err, service.ErrTaskFeeBelowMinimum) ||
-			errors.Is(err, service.ErrAutoMaxCreditsInsufficient) ||
-			errors.Is(err, service.ErrMaxCreditsExceeded) {
-			writeClientError(c, http.StatusBadRequest, err.Error())
+		if failure := service.FeeError(err); failure != nil {
+			tools.WriteAPIError(c, http.StatusBadRequest, failure, nil)
 			return
 		}
 		log.Errorf("provider billing estimate failed: %v", err)
@@ -138,11 +141,7 @@ func handleProviderTaskJobRequest(c *gin.Context, project *models.Project, apiTy
 		return
 	}
 	if finished.Status == models.TaskJobStatusFailed {
-		msg := "provider job failed"
-		if finished.ErrorMessage != nil {
-			msg = *finished.ErrorMessage
-		}
-		writeClientError(c, http.StatusInternalServerError, msg)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": service.JobAPIError(0, nil)})
 		return
 	}
 	if finished.FormattedResultJSON == nil {
@@ -215,21 +214,9 @@ func writeProviderStream(c *gin.Context, ch <-chan service.ProviderStreamEvent, 
 }
 
 func writePaymentRequired(c *gin.Context) {
-	c.JSON(http.StatusPaymentRequired, gin.H{
-		"error": gin.H{
-			"message": "Insufficient Credits",
-			"type":    "insufficient_quota",
-			"code":    "insufficient_credits",
-		},
-	})
+	tools.WriteAPIError(c, http.StatusPaymentRequired, service.RequestError("insufficient_credits"), nil)
 }
 
 func writeTimeoutError(c *gin.Context) {
-	c.JSON(http.StatusGatewayTimeout, gin.H{
-		"error": gin.H{
-			"message": "Request timed out waiting for a Shared API Key",
-			"type":    "timeout",
-			"code":    "timeout",
-		},
-	})
+	tools.WriteAPIError(c, http.StatusGatewayTimeout, service.RequestError("timeout"), nil)
 }

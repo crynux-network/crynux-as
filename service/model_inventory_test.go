@@ -23,7 +23,7 @@ func TestModelNotReadyRetryMinutes(t *testing.T) {
 	}
 	cfg.LLM.LoadedModelsRefreshInterval = 1800
 	msg := ModelNotReadyMessage()
-	if !strings.Contains(msg, "Please try again in 30 minutes.") {
+	if !strings.Contains(msg, "Try again in 30 minutes") {
 		t.Fatalf("message=%q", msg)
 	}
 }

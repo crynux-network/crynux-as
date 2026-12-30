@@ -31,6 +31,8 @@ Crynux AS MUST also expose unauthenticated result download routes outside the pr
 
 The public `client_task_id` MUST be the Crynux AS `task_jobs.id`. A Bridge ClientTask ID, Bridge client ID, or platform client ID MUST NOT appear in a public response. Every authenticated lookup and authenticated result download MUST select by both project ID and local task ID.
 
+JSON request errors MUST include `error.type`, `error.code` and `error.message`. Clients should branch on the code. When present, `error.param` identifies the field. A result request for an unfinished task returns `task_not_ready`, while a failed task returns `task_failed`. Both use HTTP 409. Public download links keep their empty 404 response.
+
 ## Task Creation
 
 `POST /inference_tasks` MUST accept the Bridge raw-task fields except `task_fee`:
@@ -58,7 +60,7 @@ For an Image task, when TaskArgs `strength` is present and not null (including `
 
 After that check, AS MUST apply the configured `task_args_rules.field_forbidden_models` map for Image tasks. For each configured field key, when the TaskArgs field has a meaningful value and the normalized Image `base_model.name` is listed under that field, AS MUST return HTTP 400 with an invalid-request error on `task_args` naming the field and model, and MUST NOT reserve Credits or create a job. A meaningful value MUST be: for a string field, non-null and non-empty after trim; for a numeric field such as `strength`, the key present with a non-null value (including `0`); for an array field, non-null with length greater than zero. An empty `field_forbidden_models` map MUST disable only this configured forbid check; the fixed `strength` / `images` rule MUST still apply. Allowed field keys are `negative_prompt` and `strength`. An unknown field key in the configuration MUST make process startup fail.
 
-After those field-rule checks succeed, AS MUST measure the final TaskArgs JSON byte length with `len(task_args)`. When that length exceeds `llm.max_crynux_task_args_bytes`, AS MUST return HTTP 400 with an invalid-request error whose message is exactly `task_args size exceeds the <limit>-byte limit`, and MUST NOT reserve Credits or create a job. The configured `llm.max_crynux_task_args_bytes` MUST be strictly less than `http.max_body_bytes`.
+After those field-rule checks succeed, AS MUST measure the final TaskArgs JSON byte length with `len(task_args)`. When that length exceeds `llm.max_crynux_task_args_bytes`, AS MUST return HTTP 400 with an invalid-request error with code `task_args_invalid` and message `Invalid task parameters: task_args size exceeds the <limit>-byte limit`, and MUST NOT reserve Credits or create a job. The configured `llm.max_crynux_task_args_bytes` MUST be strictly less than `http.max_body_bytes`.
 
 When the validated TaskArgs omit the generation seed, AS MUST set one before the job is persisted. An LLM task uses top-level `seed`. Image and Video tasks use `task_config.seed`. The value MUST be a uniformly chosen integer from 0 through 2147483647. A seed present in the client JSON, including 0, MUST be stored unchanged. The persisted TaskArgs JSON is the JSON submitted to Bridge.
 
@@ -90,7 +92,7 @@ After the job row is created, AS MUST evaluate Crynux node model inventory from 
 ```json
 {
   "error": {
-    "message": "This model is not yet available on any node in the network. The network has notified nodes to start downloading it. Downloads take some time, so this task cannot complete on time. Please try again in <minutes> minutes.",
+    "message": "Your task was submitted successfully. The selected model requires a one-time download because it's not yet available on the Crynux network. Your task will likely time out, but you can check its status as usual. The download will continue even if the task times out. Try again in <minutes> minutes to use the downloaded model.",
     "type": "invalid_request_error",
     "code": "model_not_ready",
     "param": "model"
@@ -123,10 +125,7 @@ AS MUST map the stored numeric Bridge `abort_reason` to the following codes. A m
 
 | Reason | Code |
 | --- | --- |
-| 1 | `timeout` |
-| 2 | `model_download_failed` |
 | 3 | `incorrect_result` |
-| 4 | `task_fee_too_low` |
 | 5 | `group_timeout` |
 | 6 | `task_args_invalid` |
 | 7 | `creator_cancelled` |
@@ -137,7 +136,7 @@ AS MUST map the stored numeric Bridge `abort_reason` to the following codes. A m
 | 12 | `queue_timeout` |
 | 13 | `execution_timeout` |
 
-For `task_args_invalid`, AS MUST return the node's explanation when available and a parameter validation message otherwise. For other recognized reasons, AS MUST describe the terminal reason first. Any additional node report MUST NOT change the code. For `task_failed`, AS MUST use the stored explanation when present and a generic failure message otherwise.
+For `task_args_invalid`, AS MUST prefix a nonblank report with `Invalid task parameters: ` and provide a general parameter message when the report is absent. Other failure messages MUST NOT include internal diagnostics. Unknown reasons use `task_failed`.
 
 - `queue_timeout` means the queue deadline expired before Relay assigned a node.
 - `execution_timeout` means Relay assigned a node but received neither a score nor a task error by the execution deadline. Increasing the request parameter `queue_timeout` does not extend this deadline.
@@ -189,6 +188,8 @@ On success the response MUST be:
 `estimated_credits`, `priority_gwei`, `task_fee_gwei`, and `task_fee_wei` MUST match the create-time values that create would use to lock Credits for the same request under the current Cost Level. `prompt_tokens_estimate` and `completion_tokens_estimate` MUST be present for LLM estimates only, using the same precheck rules as create: `(utf8(task_args) + 3) / 4` and `generation_config.max_new_tokens` or the configured default. Image and Video estimates MUST omit those two fields. This estimate is create-time only. Image and Video settlement uses the same create-time Credits; LLM settlement MAY differ when actual token usage differs from the precheck estimates.
 
 ## Batch Operations
+
+Batch create, status and abort MUST use the same error object as the corresponding single request in each failed item's `error` field. A failed task is a successful status lookup with `client_task.error_code` and `client_task.error_message`. Only an invalid batch or a request-wide failure returns a top-level `error`.
 
 `POST /inference_tasks/batch` MUST accept `{"tasks":[...]}` with between 1 and 100 items. AS MUST validate and price items in request order. The response MUST contain one item result per input index in the same order. One invalid item MUST NOT prevent valid items from being accepted. Each item MUST contain `index` and either `client_task` or `error`. A model-not-ready item MUST use `error` with the model-not-ready message and MUST include `client_task_id` for the created job; it MUST NOT include `client_task`.
 

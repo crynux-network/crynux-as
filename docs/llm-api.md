@@ -127,7 +127,7 @@ Bracket array fields MUST use a final empty `[]` segment. Scalar form values `tr
 
 AS MUST reject unknown fields and the following values with HTTP 400 and the OpenAI invalid-request error shape: `mask`; `input_fidelity`; `response_format=url`; `output_format` other than `png`; `output_compression`; `background`; `moderation`; `stream=true`; `partial_images`; `file_id`; non-data-URL `image_url`; `dtype`; `strength`; and Crynux Raw Task fields such as `steps`, `negative_prompt`, or `lora`.
 
-After building and resolving Image TaskArgs, AS MUST validate the final TaskArgs `quantization_config` for worker compatibility as specified in [model-compatibility/architecture.md](./model-compatibility/architecture.md), then MUST enforce `llm.max_crynux_task_args_bytes` on the final TaskArgs JSON byte length with `len(task_args)`. A failure of either check MUST return HTTP 400 and MUST NOT reserve Credits or create a job. When the size check fails, the error message MUST be exactly `task_args size exceeds the <limit>-byte limit`.
+After building and resolving Image TaskArgs, AS MUST validate the final TaskArgs `quantization_config` for worker compatibility as specified in [model-compatibility/architecture.md](./model-compatibility/architecture.md), then MUST enforce `llm.max_crynux_task_args_bytes` on the final TaskArgs JSON byte length with `len(task_args)`. A failure of either check MUST return HTTP 400 and MUST NOT reserve Credits or create a job. When the size check fails, the error code MUST be `request_too_large`.
 
 AS MUST build Image TaskArgs with `version` matching the configured stable-diffusion inference schema, `base_model.name` from `model`, `prompt`, non-empty `images` as data URLs, and `task_config` containing `image_width`, `image_height`, `steps`, and `num_images_per_prompt`. The Images edits request does not accept `seed` or `strength`. AS MUST set `task_config.seed` to a uniformly chosen integer from 0 through 2147483647 before the job is persisted. When the request includes `quantization_config`, AS MUST copy that value into TaskArgs. When the request includes `components`, AS MUST copy that value into TaskArgs. AS MUST NOT accept client `dtype` or `lora` on this endpoint. Image loaded-models row selection, effective VRAM resolution, Credits estimation, settlement, and the post-create node model inventory gate MUST follow the same rules as Images Generations.
 
@@ -198,6 +198,8 @@ Chat Completions MUST return parsed calls in `message.tool_calls` and set `finis
 
 ## Task Job Execution
 
+JSON request errors include `error.type`, `error.code` and `error.message`. An HTTP 504 while waiting for a job uses `timeout` for both type and code. A terminal job failure uses the [Raw Task failure codes and messages](./raw-task-api.md#task-creation). Queue and execution timeouts use type `timeout`. Invalid arguments, model restrictions and cancellation use `invalid_request_error`. Other job failures use `server_error`. These rules do not change streaming events.
+
 Chat completions, completions, and responses share the `task_jobs` table and common admission and terminal settlement services. Crynux jobs use the Bridge bounded-batch poller. Provider jobs use the independent Provider scheduler and one goroutine per successfully claimed Shared API Key slot. Table ownership, settle transactions, Responses retention, and Recent Requests merge rules are specified in [llm-job-processing.md](./llm-job-processing.md) and [provider-key-sharing/job-execution.md](./provider-key-sharing/job-execution.md).
 
 For every Crynux LLM request, the service MUST:
@@ -209,7 +211,7 @@ For every Crynux LLM request, the service MUST:
 ```json
 {
   "error": {
-    "message": "This model is not yet available on any node in the network. The network has notified nodes to start downloading it. Downloads take some time, so this task cannot complete on time. Please try again in <minutes> minutes.",
+    "message": "Your task was submitted successfully. The selected model requires a one-time download because it's not yet available on the Crynux network. Your task will likely time out, but you can check its status as usual. The download will continue even if the task times out. Try again in <minutes> minutes to use the downloaded model.",
     "type": "invalid_request_error",
     "code": "model_not_ready",
     "param": "model"
@@ -342,7 +344,7 @@ Returns an OpenAI list envelope whose `data` contains every matching chat, image
 ```json
 {
   "error": {
-    "message": "The model '<model>' does not exist",
+    "message": "The model '<model>' does not exist.",
     "type": "invalid_request_error",
     "code": "model_not_found"
   }
