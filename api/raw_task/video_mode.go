@@ -86,13 +86,9 @@ func videoInputMode(raw string) (string, error) {
 	}
 }
 
-func validateVideoMode(model, raw string, allowed []string) error {
-	mode, err := videoInputMode(raw)
-	if err != nil {
-		return err
-	}
+func validateVideoMode(model, mode string, allowed []string) error {
 	if len(allowed) > 0 && !slices.Contains(allowed, mode) {
-		return fmt.Errorf("model %s does not support %s (supported: %s)", model, mode, strings.Join(allowed, ", "))
+		return fmt.Errorf("selected configuration for model %s does not support %s (supported: %s)", model, mode, strings.Join(allowed, ", "))
 	}
 	return nil
 }

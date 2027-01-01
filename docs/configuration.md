@@ -28,7 +28,18 @@ Deposit scan and conversion rules are specified in [deposit-processing.md](./dep
 * `relay.base_url` is the public Relay URL for loaded-models, queued-priority, and execution-time fetches.
 * `huggingface.api_base_url`, `huggingface.timeout_seconds`, and `huggingface.cache_ttl_seconds` configure create-time Hub model validation. Hub rules are specified in [llm-api.md](./llm-api.md) and [raw-task-api.md](./raw-task-api.md).
 
-The optional `model_capabilities_file` points to a JSON file loaded at startup. An empty or omitted path disables configured type declarations. See [the example](../config/model_capabilities.example.json). The file MUST contain a `models` array with a Hugging Face repository `id` and a `type` of `llm`, `sd`, or `video` per entry. IDs MUST be unique after trimming and lowercasing. Only video entries MAY declare `generation_modes`. When present it MUST be a nonempty array of distinct values from `t2v`, `i2v`, `flf2v`, `keyframes`, `r2v`, `v2v`, `animate`, `a2v`. List all supported modes for every execution configuration sharing the ID. Omit the field when coverage is unknown. An unreadable file, invalid entry, or unknown field MUST fail startup. Full Relay loaded-model types take precedence over configured types. See [Task Creation](raw-task-api.md#task-creation).
+The optional `model_capabilities_file` points to a JSON file loaded at startup. An empty or omitted path disables configured type declarations. See [the example](../config/model_capabilities.example.json). The file MUST contain a `models` array with a Hugging Face repository `id` and a `type` of `llm`, `sd`, or `video` per entry. Repository IDs are trimmed and lowercased. Each ID MUST have one type. Only video IDs may repeat, with different matching conditions. Full Relay loaded-model types take precedence over configured types. An unreadable file, invalid entry, or unknown field MUST fail startup.
+
+### Video generation modes
+
+Video entries MAY declare `generation_modes` as an array of distinct modes. AS returns them in this order: `t2v`, `i2v`, `flf2v`, `keyframes`, `r2v`, `v2v`, `animate`, `a2v`. An empty array or no matching declaration leaves support unspecified.
+
+A video entry with `generation_modes` MAY restrict the declaration using either or both fields below. Omitting a condition matches every value of that field. Existing repository-wide declarations require no changes.
+
+* `components` matches the entire normalized component map, including usage, format, repository and nonempty format arguments. Use `{}` to match only the base weights.
+* `quantization_config` matches the entire canonical TaskArgs quantization object, including target order and quantization arguments. Use `null` to match only unquantized execution.
+
+AS MUST apply the matching declaration with the most conditions, including an explicit empty mode list. AS MUST NOT merge mode lists or use dtype, LoRAs or revision to select a declaration. Duplicate normalized conditions and conflicting component-only and quantization-only declarations for one ID MUST fail startup. To restrict a repository to configuration-specific declarations, replace its repository-wide entry with the individual rules. See [Task Creation](raw-task-api.md#task-creation).
 
 ## Task Versions and Schemas
 

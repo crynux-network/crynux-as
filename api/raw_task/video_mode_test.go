@@ -4,6 +4,8 @@ import (
 	"context"
 	"crynux_as/config"
 	"crynux_as/models"
+	"crynux_as/service"
+	"encoding/json"
 	"math/big"
 	"net/http"
 	"strings"
@@ -78,5 +80,65 @@ func TestVideoModeBeforeBilling(t *testing.T) {
 	}
 	if err := db.Model(&models.TaskJob{}).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("jobs: %d %v", count, err)
+	}
+}
+
+func TestVideoModeByQuantization(t *testing.T) {
+	const id = "minimaxai/minimax-h3"
+	cfg := &config.AppConfig{ModelCapabilitiesFile: "../../config/model_capabilities.example.json"}
+	if err := cfg.LoadModelCapabilities(); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.InitVideoRules(cfg); err != nil {
+		t.Fatal(err)
+	}
+	rules := cfg.ModelCapabilities[id].VideoRules
+	if len(rules) != 2 {
+		t.Fatal(rules)
+	}
+	ordinary, ref := testVideoLoadedRow(id, "bfloat16", 96, 3), testVideoLoadedRow(id, "bfloat16", 80, 3)
+	ordinary["quantization_config"] = rules[0].Quantization
+	ref["quantization_config"] = rules[1].Quantization
+	setupRawPrepareEnv(t, []map[string]any{ref, ordinary})
+	config.GetConfig().ModelCapabilities = cfg.ModelCapabilities
+	kind := models.TaskTypeVideo
+	const image = `"data:image/png;base64,eA=="`
+	for mode, media := range map[string]string{
+		"t2v":   "",
+		"i2v":   `,"image":` + image,
+		"flf2v": `,"image":` + image + `,"last_image":` + image,
+		"r2v":   `,"references":[{"type":"image","data":` + image + `}]`,
+	} {
+		base := `{"base_model":{"name":"MiniMaxAI/MiniMax-H3"},"prompt":"test","task_config":{"width":832,"height":480,"steps":10,"num_frames":124}` + media
+		for i, q := range []string{string(rules[0].Quantization), string(rules[1].Quantization), "null", ""} {
+			args := base
+			if q != "" {
+				args += `,"dtype":"bfloat16","quantization_config":` + q
+			}
+			req := CreateTaskRequest{TaskType: &kind, TaskArgs: args + "}"}
+			result, err := prepareTask(context.Background(), testRawImageProject(), req)
+			if i < 2 && ((mode == "r2v") != (i == 1)) {
+				if err == nil || !strings.Contains(err.Error(), "does not support "+mode) {
+					t.Fatalf("%s rule %d: %v", mode, i, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatalf("%s rule %d: %v", mode, i, err)
+			}
+			var payload struct {
+				Quant json.RawMessage `json:"quantization_config"`
+			}
+			if err := json.Unmarshal([]byte(result.taskArgs), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if i == 2 {
+				if string(payload.Quant) != "null" {
+					t.Fatal(string(payload.Quant))
+				}
+			} else if strings.Contains(string(payload.Quant), "transformer_ref") != (mode == "r2v") || !strings.Contains(string(payload.Quant), "transformer") {
+				t.Fatalf("%s: %s", mode, payload.Quant)
+			}
+		}
 	}
 }

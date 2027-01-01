@@ -16,7 +16,6 @@ import (
 
 func TestVideoModesInCatalog(t *testing.T) {
 	cfg := &config.AppConfig{ModelCapabilities: map[string]config.ModelCapability{
-		"org/a":      {Type: "video", GenerationModes: []string{"i2v"}},
 		"org/absent": {Type: "video", GenerationModes: []string{"t2v"}},
 	}}
 	cfg.LLM.MinCatalogOnDiskNodeCount = 2
@@ -25,9 +24,16 @@ func TestVideoModesInCatalog(t *testing.T) {
 	row := func(id, dtype string, n int) map[string]any {
 		return map[string]any{"model_id": id, "model_type": "video", "dtype": dtype, "components": map[string]any{}, "loras": []any{}, "min_vram": 32, "on_disk_node_count": n}
 	}
+	const quant = `{"quant_method":"bitsandbytes","components_to_quantize":["transformer_ref"],"quant_kwargs":{"load_in_4bit":true}}`
+	cfg.ModelCapabilities["org/a"] = config.ModelCapability{Type: "video", GenerationModes: []string{"i2v"}, VideoRules: []config.VideoRule{{Quantization: json.RawMessage(quant), Modes: []string{"r2v"}}}}
+	if err := service.InitVideoRules(cfg); err != nil {
+		t.Fatal(err)
+	}
+	ref := row("org/a", "float16", 2)
+	ref["quantization_config"] = json.RawMessage(quant)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"message": "success", "data": []any{
-			row("Org/A", "float16", 3), row("org/a", "bfloat16", 2), row("org/b", "float16", 4), row("org/hidden", "float16", 1),
+			row("Org/A", "float16", 3), ref, row("org/b", "float16", 4), row("org/hidden", "float16", 1),
 		}})
 	}))
 	defer s.Close()
@@ -60,7 +66,11 @@ func TestVideoModesInCatalog(t *testing.T) {
 	for _, item := range result.Data {
 		switch item.ID {
 		case "org/a":
-			if len(item.GenerationModes) != 1 || item.GenerationModes[0] != "i2v" {
+			want := "i2v"
+			if item.QuantizationConfig != nil {
+				want = "r2v"
+			}
+			if len(item.GenerationModes) != 1 || item.GenerationModes[0] != want {
 				t.Fatal(item)
 			}
 		case "org/b":

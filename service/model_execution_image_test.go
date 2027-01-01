@@ -364,7 +364,7 @@ func TestResolveVideoExecutionMatchesLorasAndFillsFromRow(t *testing.T) {
 		testImageRow("org/video", "float32", nil, nil, nil, 96, 1, 2),
 	)
 
-	resolved, err := ResolveVideoModelExecution(plainVideoTaskArgs, "Org/Video")
+	resolved, err := ResolveVideoModelExecution(plainVideoTaskArgs, "Org/Video", "t2v")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestResolveVideoExecutionMatchesLorasAndFillsFromRow(t *testing.T) {
 		"prompt": "a cat",
 		"loras": [{"model": "Org/LoRA"}]
 	}`
-	resolved, err = ResolveVideoModelExecution(loraArgs, "org/video")
+	resolved, err = ResolveVideoModelExecution(loraArgs, "org/video", "t2v")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestResolveVideoExecutionMissAndConcreteDtype(t *testing.T) {
 		testVideoRow("org/video", "float16", nil, nil, nil, 48, 1, 2),
 	)
 
-	resolved, err := ResolveVideoModelExecution(plainVideoTaskArgs, "org/new-video")
+	resolved, err := ResolveVideoModelExecution(plainVideoTaskArgs, "org/new-video", "t2v")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +408,7 @@ func TestResolveVideoExecutionMissAndConcreteDtype(t *testing.T) {
 	}
 
 	concrete := strings.Replace(plainVideoTaskArgs, `"prompt": "a cat",`, `"prompt": "a cat", "dtype": "float16",`, 1)
-	resolved, err = ResolveVideoModelExecution(concrete, "org/video")
+	resolved, err = ResolveVideoModelExecution(concrete, "org/video", "t2v")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestResolveVideoExecutionMissAndConcreteDtype(t *testing.T) {
 	}
 
 	auto := strings.Replace(plainVideoTaskArgs, `"prompt": "a cat",`, `"prompt": "a cat", "dtype": "auto",`, 1)
-	if _, err := ResolveVideoModelExecution(auto, "org/video"); !errors.Is(err, ErrInvalidExecutionConfig) {
+	if _, err := ResolveVideoModelExecution(auto, "org/video", "t2v"); !errors.Is(err, ErrInvalidExecutionConfig) {
 		t.Fatalf("auto dtype error = %v", err)
 	}
 }

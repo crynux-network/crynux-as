@@ -81,7 +81,7 @@ func newCrynuxVideoCatalogItem(model LoadedLLMModel) ModelsCatalogVideoItem {
 		ModelsCatalogChatItem: newCrynuxChatCatalogItem(model),
 		Components:            model.Components,
 		Loras:                 model.Loras,
-		GenerationModes:       append([]string{}, config.GetConfig().ModelCapabilities[model.ModelID].GenerationModes...),
+		GenerationModes:       append([]string{}, model.videoModes()...),
 	}
 }
 

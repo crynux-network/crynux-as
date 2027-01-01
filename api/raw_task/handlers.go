@@ -362,14 +362,14 @@ func validateRawTaskArgsSchema(taskArgs string, taskType models.TaskType) error 
 
 // resolveRawTaskExecution writes a concrete dtype and the remaining execution
 // fields into normalized TaskArgs and returns the default min_vram.
-func resolveRawTaskExecution(taskType models.TaskType, taskArgs, model string) (service.TaskExecutionResolution, error) {
+func resolveRawTaskExecution(taskType models.TaskType, taskArgs, model, mode string) (service.TaskExecutionResolution, error) {
 	switch taskType {
 	case models.TaskTypeLLM:
 		return service.ResolveRawLLMModelExecution(taskArgs, model)
 	case models.TaskTypeImage:
 		return service.ResolveImageModelExecution(taskArgs, model)
 	case models.TaskTypeVideo:
-		return service.ResolveVideoModelExecution(taskArgs, model)
+		return service.ResolveVideoModelExecution(taskArgs, model, mode)
 	default:
 		return service.TaskExecutionResolution{}, validateRawTaskType(taskType)
 	}
@@ -420,7 +420,14 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := resolveRawTaskExecution(taskType, taskArgs, model)
+	var mode string
+	if taskType == models.TaskTypeVideo {
+		mode, err = videoInputMode(taskArgs)
+		if err != nil {
+			return nil, fmt.Errorf("invalid task_args: %w", err)
+		}
+	}
+	resolved, err := resolveRawTaskExecution(taskType, taskArgs, model, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +456,7 @@ func prepareTask(ctx context.Context, project *models.Project, request CreateTas
 		return nil, err
 	}
 	if taskType == models.TaskTypeVideo {
-		if err := validateVideoMode(model, taskArgs, config.GetConfig().ModelCapabilities[model].GenerationModes); err != nil {
+		if err := validateVideoMode(model, mode, resolved.VideoModes); err != nil {
 			return nil, fmt.Errorf("invalid task_args: %w", err)
 		}
 	}

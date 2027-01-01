@@ -69,7 +69,7 @@ func InitConfig(configPath string) error {
 	if err := checkTaskSchemaConfig(); err != nil {
 		return err
 	}
-	if err := appConfig.loadModelCapabilities(); err != nil {
+	if err := appConfig.LoadModelCapabilities(); err != nil {
 		return err
 	}
 	if err := checkTaskArgsRulesConfig(v); err != nil {

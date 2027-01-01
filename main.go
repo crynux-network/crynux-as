@@ -30,6 +30,9 @@ func main() {
 	}
 
 	conf := config.GetConfig()
+	if err := service.InitVideoRules(conf); err != nil {
+		log.Fatal(err)
+	}
 
 	encryptionKey, err := service.LoadProviderEncryptionKeyFile(conf.Provider.KeyEncryption.EncryptionKeyFile)
 	if err != nil {

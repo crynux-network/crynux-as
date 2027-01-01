@@ -2,7 +2,7 @@
 
 Schema (main): https://github.com/crynux-network/stable-diffusion-task/blob/main/schema/video-task.json
 
-`task_type` for create tools is `3`. Check the catalog row’s `generation_modes` before selecting inputs. An empty array means unspecified support. Never send this list as a TaskArgs field. Prefer copying `dtype`, `quantization_config`, `components`, and `loras` from one `list_models` video row together with `base_model.name`.
+`task_type` for create tools is `3`. Select a row whose `generation_modes` includes the intended input mode. Rows with the same ID can support different modes. An empty array means unspecified support and does not block API submissions. Never send this list as a TaskArgs field. Prefer copying `dtype`, `quantization_config`, `components`, and `loras` from one `list_models` video row together with `base_model.name`.
 
 ## Fields
 
@@ -76,7 +76,7 @@ LoRA entries are **not** part of the required model file set and do **not** caus
 
 ### `components`
 
-Omit `components` or use `{}` to keep the base model’s weights. To replace a component, map its name to a source object. Use the names from the selected `list_models` row or the base repository’s `model_index.json` or `modular_model_index.json`.
+Use `{}` to keep the base model’s weights. To replace a component, map its name to a source object. Use the names from the selected `list_models` row or the base repository’s `model_index.json` or `modular_model_index.json`.
 
 | Field | Handling |
 |-------|----------|
@@ -107,7 +107,8 @@ Use `quantization_config` to quantize selected model components for this task.
 
 | Value | Handling |
 |-------|----------|
-| omit / `null` | Keep the supplied weights as they are. Use this for floating-point models, GGUF-only configurations and models already quantized by the publisher. |
+| omit | With an explicit dtype, keep the supplied weights. Otherwise AS can fill quantization and missing components from one matching row that does not exclude the requested mode. |
+| `null` | Keep the supplied weights as they are. Use this for floating-point models, GGUF-only configurations and models already quantized by the publisher. |
 | object | Crynux AS requires `quant_method` = `bitsandbytes` for Video tasks. Any other method (including `gguf` here) fails create with HTTP 400. |
 
 Object fields (all required when the object is present):
@@ -190,6 +191,7 @@ Use `pipeline_args` for extra settings supported by your model, such as `samplin
 | Model or task | Input constraints |
 |---|---|
 | MiniMax-H3 | Use 24 FPS and omit `negative_prompt` and `task_config.guidance_scale`. |
+| MiniMax-H3 NF4 | For T2V, I2V and FLF2V select `transformer` and `text_encoder`. For R2V select `transformer_ref` and `text_encoder`. The `references` input selects the reference workflow. Quantization only determines which components to quantize. |
 | MiniMax-H3 references | Up to 9 images, 3 videos and 3 audio clips, with at most 12 items total. Include at least one image or video. Reference image aspect ratios must be between 1:4 and 4:1. The MiniMax-H3 `references` format is unavailable for Pika H3 Flex. |
 | Wan T2V / I2V / VACE and LucyEdit | Set `guidance_scale_2` only for models with a second guidance setting, such as the Wan A14B examples below. LucyEdit requires `video`. |
 | Wan VACE | `mask_video` and `video` must have the same frame count. Use only images in `references`. |

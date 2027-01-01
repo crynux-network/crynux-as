@@ -388,8 +388,14 @@ func GetLoadedVideoModel(modelID string) (LoadedLLMModel, bool) {
 }
 
 // pickLoadedVideo returns the Video row with the greatest min_vram among rows matching identity.
-func pickLoadedVideo(identity diffusionRequestIdentity) (LoadedLLMModel, bool) {
-	return videoModelsCache.pick(identity.matches)
+func pickLoadedVideo(identity diffusionRequestIdentity, mode string) (LoadedLLMModel, bool) {
+	return videoModelsCache.pick(func(row LoadedLLMModel) bool {
+		if !identity.matches(row) {
+			return false
+		}
+		modes := row.videoModes()
+		return len(modes) == 0 || slices.Contains(modes, mode)
+	})
 }
 
 // ListLoadedVideoModels returns the catalog Video models sorted by model ID,

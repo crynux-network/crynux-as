@@ -14,11 +14,21 @@ import (
 type ModelCapability struct {
 	Type            string
 	GenerationModes []string
+	VideoRules      []VideoRule
+}
+
+// VideoRule retains omitted fields separately from explicit {} and null.
+type VideoRule struct {
+	Index                          int
+	Components, Quantization       json.RawMessage
+	ComponentsKey, QuantizationKey string
+	Modes                          []string
 }
 
 var videoModes = []string{"t2v", "i2v", "flf2v", "keyframes", "r2v", "v2v", "animate", "a2v"}
 
-func (cfg *AppConfig) loadModelCapabilities() error {
+// LoadModelCapabilities loads the repository types and video conditions from the configured file.
+func (cfg *AppConfig) LoadModelCapabilities() error {
 	path := strings.TrimSpace(cfg.ModelCapabilitiesFile)
 	if path == "" {
 		return nil
@@ -29,9 +39,11 @@ func (cfg *AppConfig) loadModelCapabilities() error {
 	}
 	var file struct {
 		Models []struct {
-			ID    string          `json:"id"`
-			Type  string          `json:"type"`
-			Modes json.RawMessage `json:"generation_modes"`
+			ID           string          `json:"id"`
+			Type         string          `json:"type"`
+			Components   json.RawMessage `json:"components"`
+			Quantization json.RawMessage `json:"quantization_config"`
+			Modes        json.RawMessage `json:"generation_modes"`
 		} `json:"models"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -48,7 +60,8 @@ func (cfg *AppConfig) loadModelCapabilities() error {
 		if !modelid.Valid(id) {
 			return fmt.Errorf("model_capabilities_file: invalid models[%d].id", i)
 		}
-		if _, ok := caps[id]; ok {
+		cap, exists := caps[id]
+		if exists && (row.Type != "video" || cap.Type != row.Type) {
 			return fmt.Errorf("model_capabilities_file: duplicate model %q", id)
 		}
 		switch row.Type {
@@ -56,20 +69,33 @@ func (cfg *AppConfig) loadModelCapabilities() error {
 		default:
 			return fmt.Errorf("model_capabilities_file: invalid models[%d].type %q", i, row.Type)
 		}
-		cap := ModelCapability{Type: row.Type}
+		cap.Type = row.Type
+		conditional := row.Components != nil || row.Quantization != nil
+		if conditional && (row.Type != "video" || row.Modes == nil) {
+			return fmt.Errorf("model_capabilities_file: models[%d] conditions require video generation_modes", i)
+		}
+		var ordered []string
 		if row.Modes != nil {
 			var modes []string
-			if row.Type != "video" || json.Unmarshal(row.Modes, &modes) != nil || len(modes) == 0 {
-				return fmt.Errorf("model_capabilities_file: models[%d].generation_modes requires a video model and a nonempty array", i)
+			if row.Type != "video" || json.Unmarshal(row.Modes, &modes) != nil || modes == nil {
+				return fmt.Errorf("model_capabilities_file: models[%d].generation_modes requires a video model and an array", i)
 			}
 			for _, mode := range videoModes {
 				if slices.Contains(modes, mode) {
-					cap.GenerationModes = append(cap.GenerationModes, mode)
+					ordered = append(ordered, mode)
 				}
 			}
-			if len(cap.GenerationModes) != len(modes) {
+			if len(ordered) != len(modes) {
 				return fmt.Errorf("model_capabilities_file: unknown or duplicate mode in models[%d].generation_modes", i)
 			}
+		}
+		if conditional {
+			cap.VideoRules = append(cap.VideoRules, VideoRule{Index: i, Components: row.Components, Quantization: row.Quantization, Modes: ordered})
+		} else {
+			if cap.GenerationModes != nil {
+				return fmt.Errorf("model_capabilities_file: duplicate model %q", id)
+			}
+			cap.GenerationModes = append([]string{}, ordered...)
 		}
 		caps[id] = cap
 	}

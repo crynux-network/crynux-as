@@ -310,6 +310,7 @@ func taskArgsModelCacheHash(taskKind, modelID string, payload map[string]any) (s
 
 // TaskExecutionResolution is the result of resolving Image or Video TaskArgs execution fields.
 type TaskExecutionResolution struct {
+	VideoModes       []string
 	TaskArgsJSON     string
 	MinVRAM          uint64
 	FromLoadedModels bool
@@ -323,8 +324,10 @@ func ResolveImageModelExecution(taskArgsJSON string, modelID string) (TaskExecut
 
 // ResolveVideoModelExecution resolves Video TaskArgs execution fields for Raw
 // tasks. See resolveDiffusionModelExecution for the rules.
-func ResolveVideoModelExecution(taskArgsJSON string, modelID string) (TaskExecutionResolution, error) {
-	return resolveDiffusionModelExecution(models.TaskTypeVideo, modelCacheTaskKindVideo, taskArgsJSON, modelID, pickLoadedVideo)
+func ResolveVideoModelExecution(taskArgsJSON, modelID, mode string) (TaskExecutionResolution, error) {
+	return resolveDiffusionModelExecution(models.TaskTypeVideo, modelCacheTaskKindVideo, taskArgsJSON, modelID, func(id diffusionRequestIdentity) (LoadedLLMModel, bool) {
+		return pickLoadedVideo(id, mode)
+	})
 }
 
 // resolveDiffusionModelExecution applies the dtype rules to Image or Video TaskArgs.
@@ -335,7 +338,7 @@ func ResolveVideoModelExecution(taskArgsJSON string, modelID string) (TaskExecut
 //
 // When the dtype key is omitted, the loaded-models row with the greatest
 // min_vram matching the model, the submitted quantization_config and
-// components, and the submitted LoRAs is selected. A hit writes the row dtype
+// components, the submitted LoRAs and the video mode is selected. A hit writes the row dtype
 // and fills omitted quantization_config and non-empty components from that
 // row. A miss writes bfloat16 and keeps the submitted fields.
 //
@@ -397,11 +400,24 @@ func resolveDiffusionModelExecution(
 		minVRAM = loaded.MinVRAM
 	}
 
+	var modes []string
+	if taskType == models.TaskTypeVideo {
+		_, components, err := normalizeTaskArgsComponents(payload["components"])
+		if err != nil {
+			return TaskExecutionResolution{}, invalidExecutionConfig(err)
+		}
+		quant, err := models.QuantizationConfigKey(payload["quantization_config"])
+		if err != nil {
+			return TaskExecutionResolution{}, invalidExecutionConfig(err)
+		}
+		modes = videoModesFor(llmadapter.NormalizeModelID(modelID), components, quant)
+	}
 	out, err := json.Marshal(payload)
 	if err != nil {
 		return TaskExecutionResolution{}, err
 	}
 	return TaskExecutionResolution{
+		VideoModes:       modes,
 		TaskArgsJSON:     string(out),
 		MinVRAM:          minVRAM,
 		FromLoadedModels: fromLoaded,
